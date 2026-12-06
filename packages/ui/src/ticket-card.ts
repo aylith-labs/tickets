@@ -412,8 +412,12 @@ export class AyTicketCard extends LitElement {
 		}
 	}
 
-	private launch(terminal: Terminal | undefined): Promise<void> {
-		return this.guard(async () => {
+	@state() private launching = false;
+
+	private async launch(terminal: Terminal | undefined): Promise<void> {
+		if (this.launching) return;
+		this.launching = true;
+		await this.guard(async () => {
 			if (!terminal) throw new Error('No terminal is configured on this daemon.');
 			rememberTerminal(terminal.id);
 			const was = this.ticket.status;
@@ -422,6 +426,7 @@ export class AyTicketCard extends LitElement {
 			this.notify({ message: `Launched #${this.ticket.id} in ${terminal.label}.${moved}` });
 			this.changed();
 		});
+		this.launching = false;
 	}
 
 	private copyPrompt(): Promise<void> {
@@ -469,11 +474,10 @@ export class AyTicketCard extends LitElement {
 				message: `#${id} moved to ${statusName(status)}.`,
 				action: {
 					label: 'Undo',
-					run: () =>
-						this.guard(async () => {
-							await this.client.patch(project, id, { status: was });
-							this.changed();
-						}),
+					run: async () => {
+						await this.client.patch(project, id, { status: was });
+						this.changed();
+					},
 				},
 			});
 			this.changed();
@@ -492,11 +496,10 @@ export class AyTicketCard extends LitElement {
 							message: `#${id} archived.`,
 							action: {
 								label: 'Undo',
-								run: () =>
-									this.guard(async () => {
-										await this.client.patch(project, id, { archived: false });
-										this.changed();
-									}),
+								run: async () => {
+									await this.client.patch(project, id, { archived: false });
+									this.changed();
+								},
 							},
 						}
 					: { message: `#${id} is back in ${this.ticket.status === 'done' ? 'Done' : 'Open'}.` },
@@ -700,7 +703,7 @@ export class AyTicketCard extends LitElement {
 						class="btn sm icon ghost"
 						aria-label=${launchLabel}
 						title=${launchLabel}
-						?disabled=${!last || this.unavailable || ticket.archived}
+						?disabled=${!last || this.unavailable || ticket.archived || this.launching}
 						@click=${(event: Event) => {
 							event.stopPropagation();
 							void this.launch(last);

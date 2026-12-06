@@ -196,6 +196,8 @@ export class AyMenu extends LitElement {
 
 	private readonly onKey = (event: KeyboardEvent) => {
 		if (event.key === 'Escape') {
+			// preventDefault too: inside a modal <dialog>, Escape would otherwise also cancel the dialog.
+			event.preventDefault();
 			event.stopPropagation();
 			this.close(true);
 		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

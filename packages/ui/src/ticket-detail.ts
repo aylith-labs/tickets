@@ -4,7 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { ProjectMeta, TicketsClient, TicketsMeta, TicketWithProject } from './client';
 import { icon } from './icons';
 import { incidentSource } from './incident-source';
-import { type Block, type Inline, parseMarkdown } from './markdown';
+import { type Block, type Inline, parseMarkdown, safeMediaUrl } from './markdown';
 import type { AyMenu, MenuItem } from './menu';
 import { tokens } from './theme';
 import { ticketProjectKey } from './ticket-selection';
@@ -780,6 +780,13 @@ export class AyTicketDetail extends LitElement {
 	@state() private uploadError = '';
 	@state() private diffOpen = '';
 	@state() private diff?: { from: TicketWithProject; to: TicketWithProject };
+	@state() private launching = false;
+	private revisionsRequest = 0;
+
+	/** The host's Escape handling leaves an open edit alone. */
+	get isEditing(): boolean {
+		return this.editing;
+	}
 
 	private readonly onKeydown = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -856,8 +863,9 @@ export class AyTicketDetail extends LitElement {
 
 	private async loadRevisions(): Promise<void> {
 		const key = this.key;
+		const request = ++this.revisionsRequest;
 		const revisions = await this.client.revisions(ticketProjectKey(this.ticket), this.ticket.id).catch(() => []);
-		if (key === this.key) this.revisions = revisions;
+		if (key === this.key && request === this.revisionsRequest) this.revisions = revisions;
 	}
 
 	private async loadPrompt(): Promise<void> {
@@ -952,14 +960,16 @@ export class AyTicketDetail extends LitElement {
 
 	private async launch(): Promise<void> {
 		const terminal = this.terminal;
-		if (!terminal) return;
+		if (!terminal || this.launching) return;
 		const ticket = this.ticket;
+		this.launching = true;
 		await this.attempt(async () => {
 			await this.client.launch(ticketProjectKey(ticket), ticket.id, terminal.id);
 			const moved = ticket.status !== 'in_progress' && (this.meta?.statuses.includes('in_progress') ?? false);
 			this.changed(moved ? { ...ticket, status: 'in_progress' } : ticket);
 			this.notify(`Launched #${ticket.id} in ${terminal.label}${moved ? '. It moved to In progress' : ''}.`);
 		});
+		this.launching = false;
 	}
 
 	private chooseTerminal(id: string): void {
@@ -1007,7 +1017,7 @@ export class AyTicketDetail extends LitElement {
 			this.changed(await client.patch(project, ticket.id, { status }));
 			this.notify(`#${ticket.id} moved to ${statusName(status)}.`, {
 				label: 'Undo',
-				run: () => void client.patch(project, ticket.id, { status: previous }).then((back) => this.changed(back)),
+				run: () => client.patch(project, ticket.id, { status: previous }).then((back) => this.changed(back)),
 			});
 		});
 	}
@@ -1021,7 +1031,7 @@ export class AyTicketDetail extends LitElement {
 			if (archived) {
 				this.notify(`#${ticket.id} archived.`, {
 					label: 'Undo',
-					run: () => void client.patch(project, ticket.id, { archived: false }).then((back) => this.changed(back)),
+					run: () => client.patch(project, ticket.id, { archived: false }).then((back) => this.changed(back)),
 				});
 			} else {
 				this.notify(`#${ticket.id} is back in ${ticket.status === 'done' ? 'Done' : 'Open'}.`);
@@ -1041,7 +1051,7 @@ export class AyTicketDetail extends LitElement {
 				head
 					? {
 							label: 'Undo',
-							run: () => void client.restore(project, ticket.id, head.ref).then((back) => this.changed(back)),
+							run: () => client.restore(project, ticket.id, head.ref).then((back) => this.changed(back)),
 						}
 					: undefined,
 			);
@@ -1245,7 +1255,7 @@ export class AyTicketDetail extends LitElement {
 			</div>`;
 		}
 		const unavailable = !!this.project?.unavailable;
-		const launchBlocked = unavailable || this.ticket.archived || !this.terminal;
+		const launchBlocked = unavailable || this.ticket.archived || !this.terminal || this.launching;
 		const terminalLabels = this.terminals.map((terminal) => `Launch in ${terminal.label}`);
 		const terminalItems: MenuItem[] = this.terminals.map((terminal) => ({
 			value: terminal.id,
@@ -1485,11 +1495,13 @@ export class AyTicketDetail extends LitElement {
 						? html`<div class="figs">${items.map(
 								(attachment) => html`<figure>
 									${
-										attachment.type === 'video'
-											? html`<video src=${attachment.url} controls preload="metadata"></video>`
-											: html`<a href=${attachment.url} target="_blank" rel="noreferrer"
-												><img src=${attachment.url} alt=${attachment.label ?? label} loading="lazy"
-											/></a>`
+										!safeMediaUrl(attachment.url)
+											? html`<span class="muted">This file's address isn't a web link, so it isn't shown.</span>`
+											: attachment.type === 'video'
+												? html`<video src=${safeMediaUrl(attachment.url)} controls preload="metadata"></video>`
+												: html`<a href=${safeMediaUrl(attachment.url)} target="_blank" rel="noreferrer"
+													><img src=${safeMediaUrl(attachment.url)} alt=${attachment.label ?? label} loading="lazy"
+												/></a>`
 									}
 									<figcaption>${attachment.label ?? label}</figcaption>
 								</figure>`,

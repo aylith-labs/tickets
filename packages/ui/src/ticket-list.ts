@@ -22,6 +22,7 @@ import './dialog';
 import './menu';
 import './ticket-card';
 import './ticket-detail';
+import type { AyTicketDetail } from './ticket-detail';
 import './ticket-form';
 
 type Show = ViewState['show'];
@@ -967,11 +968,10 @@ export class AyTicketList extends LitElement {
 				min-width: 10.125rem;
 			}
 
-			/* Between the spacer and collapse-all, the count's width moves nothing, so it may shrink. */
+			/* Between the spacer and collapse-all the count sets its own width; the spacer gives way. */
 			.lhead .count {
 				min-width: 0;
-				overflow: hidden;
-				text-overflow: ellipsis;
+				flex: none;
 			}
 
 			.main.narrow .colh {
@@ -1009,6 +1009,10 @@ export class AyTicketList extends LitElement {
 	@state() private detailWidth = Number(localStorage.getItem(DETAIL_WIDTH_KEY)) || DEFAULT_DETAIL_WIDTH;
 	@state() private splitting = false;
 	@state() private hostWidth = 0;
+	@state() private viewportWidth = window.innerWidth;
+	private readonly onResize = () => {
+		this.viewportWidth = window.innerWidth;
+	};
 	@state() private mainWidth = 0;
 	@state() private filterOpen = false;
 	@state() private filterSheet = false;
@@ -1041,6 +1045,7 @@ export class AyTicketList extends LitElement {
 			this.hostWidth = entries[0]?.contentRect.width ?? this.hostWidth;
 		});
 		this.hostObserver.observe(this);
+		window.addEventListener('resize', this.onResize);
 		this.mainObserver = new ResizeObserver((entries) => {
 			this.mainWidth = entries[0]?.contentRect.width ?? this.mainWidth;
 		});
@@ -1055,6 +1060,7 @@ export class AyTicketList extends LitElement {
 		this.refreshSequence++;
 		this.unsubscribe?.();
 		this.hostObserver?.disconnect();
+		window.removeEventListener('resize', this.onResize);
 		this.mainObserver?.disconnect();
 		this.observedMain = undefined;
 		clearTimeout(this.toastTimer);
@@ -1072,8 +1078,9 @@ export class AyTicketList extends LitElement {
 		}
 	}
 
+	/** A host that sets `wide-at` docks by its own width; any other embedder docks by the viewport and widens on `split`. */
 	private get wide(): boolean {
-		return this.hostWidth >= this.wideAt;
+		return this.hasAttribute('wide-at') ? this.hostWidth >= this.wideAt : this.viewportWidth >= WIDE_BREAKPOINT;
 	}
 
 	private get phone(): boolean {
@@ -1209,7 +1216,12 @@ export class AyTicketList extends LitElement {
 			);
 		}
 		if (changed.has('project') && changed.get('project') !== undefined) void this.refresh();
-		if (changed.has('selected') && this.selected) this.revealSelected();
+		if (changed.has('selected') && this.selected) {
+			const before = changed.get('selected') as TicketWithProject | undefined;
+			if (!before || cardKey(before) !== cardKey(this.selected)) this.revealSelected();
+			if (!this.wide)
+				void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.drawer')?.focus());
+		}
 	}
 
 	/** Lands on the selected row: its group opens and the row scrolls into view. */
@@ -1337,6 +1349,7 @@ export class AyTicketList extends LitElement {
 						this.showToast({ message: `Improving #${ticket.id} with AI…` });
 						await this.client.enrich(project, ticket.id);
 						await this.refresh();
+						this.announceChange();
 						const target = await enrichUndoTarget(this.client, project, ticket.id);
 						this.showToast(
 							target
@@ -1347,6 +1360,7 @@ export class AyTicketList extends LitElement {
 											run: async () => {
 												await this.client.restore(project, ticket.id, target.ref);
 												await this.refresh();
+												this.announceChange();
 											},
 										},
 									}
@@ -1481,7 +1495,8 @@ export class AyTicketList extends LitElement {
 		const path = event.composedPath();
 		const target = path[0] as HTMLElement | undefined;
 		const inField = target?.matches?.('input, textarea, select, [contenteditable="true"]');
-		if (event.key === 'Escape' && this.selected && !this.formOpen && !inField) {
+		const editing = this.renderRoot.querySelector<AyTicketDetail>('ay-ticket-detail')?.isEditing ?? false;
+		if (event.key === 'Escape' && this.selected && !this.formOpen && !inField && !editing) {
 			this.select(undefined);
 			return;
 		}
@@ -1540,6 +1555,11 @@ export class AyTicketList extends LitElement {
 
 	// ---------- board drag ----------
 
+	/** A change the list made itself; the host hears it the same way it hears a card's `ay-changed`. */
+	private announceChange(): void {
+		this.dispatchEvent(new CustomEvent('ay-changed', { bubbles: true, composed: true }));
+	}
+
 	private async onColumnDrop(event: DragEvent, status: string): Promise<void> {
 		event.preventDefault();
 		this.dragStatus = '';
@@ -1552,6 +1572,7 @@ export class AyTicketList extends LitElement {
 			const was = ticket.status;
 			await this.client.patch(project, id, { status });
 			await this.refresh();
+			this.announceChange();
 			this.showToast({
 				message: `#${id} moved to ${statusName(status)}.`,
 				action: {
@@ -1559,6 +1580,7 @@ export class AyTicketList extends LitElement {
 					run: async () => {
 						await this.client.patch(project, id, { status: was });
 						await this.refresh();
+						this.announceChange();
 					},
 				},
 			});
@@ -2054,7 +2076,15 @@ export class AyTicketList extends LitElement {
 		return {
 			side: nothing,
 			overlay: html`<div class="scrim" @click=${() => this.select(undefined)}></div>
-				<aside class="drawer ${this.phone ? 'full' : ''}" aria-label="Ticket details">${content}</aside>`,
+				<aside
+					class="drawer ${this.phone ? 'full' : ''}"
+					role="dialog"
+					aria-modal="true"
+					aria-label=${this.selected ? `Ticket ${this.selected.id}` : 'Ticket details'}
+					tabindex="-1"
+				>
+					${content}
+				</aside>`,
 		};
 	}
 
@@ -2109,6 +2139,7 @@ export class AyTicketList extends LitElement {
 		return html`
 			<div
 				class="tk ${this.phone ? 'phone' : ''}"
+				?inert=${overlay !== nothing}
 				@ay-changed=${() => this.refresh()}
 				@ay-notify=${(event: CustomEvent<NotifyDetail>) => this.showToast(event.detail)}
 				@ay-open=${(event: CustomEvent<TicketWithProject>) => this.select(event.detail)}
@@ -2160,10 +2191,16 @@ export class AyTicketList extends LitElement {
 							this.toast.action
 								? html`<button
 									class="btn sm"
-									@click=${() => {
+									@click=${async () => {
 										const action = this.toast?.action;
 										this.toast = undefined;
-										void action?.run();
+										try {
+											await action?.run();
+										} catch (error) {
+											this.showToast({
+												message: `Undo failed: ${error instanceof Error ? error.message : 'the daemon did not answer'}.`,
+											});
+										}
 									}}
 								>
 									${this.toast.action.label}

@@ -22,6 +22,7 @@ export async function mountShell(meta: TicketsMeta | null, title: string, restor
 	const button = document.querySelector<HTMLButtonElement>('#shell-toggle');
 	if (!controls || !status || !button) return;
 	controls.hidden = false;
+	placeShellControls(controls);
 	// This adoption slice has no deployed remote or authentication configuration.
 	if (entry !== TRUSTED_MANIFEST || !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
 		status.textContent =
@@ -166,4 +167,18 @@ export async function mountShell(meta: TicketsMeta | null, title: string, restor
 		controls.hidden = true;
 	};
 	await start();
+}
+
+let placed = false;
+/** The rail hides below 1,100 px; the controls then live in the bar under the page so status and Retry stay reachable. */
+function placeShellControls(controls: HTMLElement): void {
+	if (placed) return;
+	const railFoot = document.querySelector<HTMLElement>('.rail-foot');
+	const bar = document.querySelector<HTMLElement>('#shell-bar');
+	if (!railFoot || !bar) return;
+	placed = true;
+	const narrow = window.matchMedia('(max-width: 1099px)');
+	const place = () => (narrow.matches ? bar : railFoot).append(controls);
+	place();
+	narrow.addEventListener('change', place);
 }

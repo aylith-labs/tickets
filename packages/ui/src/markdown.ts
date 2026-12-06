@@ -22,6 +22,13 @@ const SAFE_HREF = /^(https?:|mailto:)/i;
 /** Only http, https and mailto survive; anything else (javascript:, data:, relative) is not a link. */
 export const safeHref = (href: string): string | undefined => (SAFE_HREF.test(href.trim()) ? href.trim() : undefined);
 
+/** Media lives at http(s) or on this daemon (a root path); javascript:, data: and protocol-relative URLs are refused. */
+export const safeMediaUrl = (url: string): string | undefined => {
+	const trimmed = url.trim();
+	if (/^https?:\/\//i.test(trimmed)) return trimmed;
+	return trimmed.startsWith('/') && !trimmed.startsWith('//') ? trimmed : undefined;
+};
+
 export function parseInline(source: string): Inline[] {
 	const out: Inline[] = [];
 	let text = '';

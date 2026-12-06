@@ -1,5 +1,5 @@
 import { css, html, LitElement } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { icon } from './icons';
 import { tokens } from './theme';
 
@@ -84,6 +84,8 @@ export class AyDialog extends LitElement {
 	@property() heading = '';
 	@property({ type: Boolean, reflect: true }) open = false;
 	@query('dialog') private dialog?: HTMLDialogElement;
+	/** No footer content, no footer band. */
+	@state() private hasFooter = false;
 
 	protected updated(changed: Map<string, unknown>): void {
 		if (!changed.has('open') || !this.dialog) return;
@@ -115,7 +117,14 @@ export class AyDialog extends LitElement {
 					<button class="btn ghost icon" aria-label="Close" @click=${() => this.requestClose()}>${icon('x')}</button>
 				</div>
 				<div class="body"><slot></slot></div>
-				<div class="foot"><slot name="footer"></slot></div>
+				<div class="foot" ?hidden=${!this.hasFooter}>
+					<slot
+						name="footer"
+						@slotchange=${(event: Event) => {
+							this.hasFooter = (event.target as HTMLSlotElement).assignedElements().length > 0;
+						}}
+					></slot>
+				</div>
 			</dialog>
 		`;
 	}
