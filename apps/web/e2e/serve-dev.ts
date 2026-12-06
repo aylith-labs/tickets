@@ -99,7 +99,8 @@ await folder.create({
 await folder.create({ title: 'Second folder ticket', description: '' });
 
 const app = createApp(context);
-const webDist = resolve(import.meta.dirname, '../dist');
+// TICKETS_DEV_DIST serves another build (e.g. main's) against the same stores, for before/after measurements.
+const webDist = process.env.TICKETS_DEV_DIST ?? resolve(import.meta.dirname, '../dist');
 app.get('*', async (request) => {
 	const name = new URL(request.req.url).pathname;
 	if (name.startsWith('/api/')) return request.json({ error: 'Unknown API endpoint' }, 404);

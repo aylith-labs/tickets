@@ -130,9 +130,27 @@ Baseline is today's build (origin/main 87708c6) on the dev daemon, Sun 2026-12-0
 
 | Device | Window | Baseline | Rebuild | Pass |
 |---|---|---|---|---|
-| Desktop Chromium 1600 px | Idle 30 s | 0 long tasks |  |  |
-| Desktop Chromium 1600 px | Taps (List, Board, Show archived, New ticket) | 24–40 ms |  |  |
-| Desktop Chromium 1600 px | Scroll list 6 s | p50 16.7, p95 16.8, max 16.8 ms |  |  |
-| Pixel, Chrome | Idle 30 s | 0 long tasks |  |  |
-| Pixel, Chrome | Taps via adb (List, Board, Show archived, New ticket) | 96–144 ms |  |  |
-| Pixel, Chrome | Scroll list via adb swipe 6 s | p50 16.7, p95 16.8, max 33.4 ms |  |  |
+| Desktop Chromium 1600 px | Idle 30 s | 0 long tasks | 0 long tasks (34 s) | ✅ |
+| Desktop Chromium 1600 px | Taps (List, Board, Show archived, New ticket) | 24–40 ms (main re-measured under today's load, same daemon seed: 16–64 ms) | 16–40 ms over 14 taps (one 56 ms outlier that did not repeat); lazy per-row menus took 41 custom elements out of every view switch | ✅ |
+| Desktop Chromium 1600 px | Scroll list 6 s | p50 16.7, p95 16.8, max 16.8 ms | three runs: p95 16.8, max 50.0 / 16.8 / 16.8 ms | ✅ |
+| Pixel, Chrome | Idle 30 s | 0 long tasks | 0 long tasks | ✅ |
+| Pixel, Chrome | Taps via adb (List, Board, Show, New ticket) | 96–144 ms | 72–120 ms (8 taps; each target confirmed by URL or dialog state) | ✅ |
+| Pixel, Chrome | Scroll list via adb swipe 6 s | p50 16.7, p95 16.8, max 33.4 ms | p50 16.7, p95 16.8, max 25.1 ms | ✅ |
+
+## Integration review (coordinator, after merging the three builders)
+
+| Finding (code review or builder gap) | Fixed | Pressed |
+|---|---|---|
+| Rail counts stale up to 30 s after a board drag or AI rewrite | list dispatches ay-changed | ✅ drag 39 → 38 in the rail within ~1 s |
+| Selected row re-scrolled and groups reopened on every live refresh | reveal only when the selected ticket changes | code |
+| Double launch from a double click | launching guard on row, menu and detail | ✅ 3 clicks → 1 recorded launch |
+| Escape in a menu closed the New ticket dialog too | menu preventDefaults Escape | ✅ real Escape: menu closed, dialog open |
+| linux-settings never got `split` (dock by host width) | embedders without `wide-at` dock by viewport | code |
+| Narrow drawer not modal | role=dialog, aria-modal, named "Ticket <id>", focus in, page inert | ✅ at 1000 px |
+| Failed Undo looked like success | toast catches and says "Undo failed" | ✅ PATCH blocked → "Undo failed: Failed to fetch." |
+| Escape on Save while editing closed the ticket | list skips Escape while the detail edits | ✅ first Escape cancels the edit, second closes |
+| History load race | request sequence | code |
+| attachment.url javascript: (pre-existing) | safeMediaUrl: http(s) or daemon path | code |
+| Empty dialog footer band | foot hidden without footer content | ✅ 0 px |
+| Phone count truncated | sort reserve dropped on phones; 4-digit count fits; 0 px shift across sorts | ✅ 390 px touch |
+| Shell status and Retry unreachable below 1,100 px | moved to a bar under the page | ✅ 390 px with a failing remote; back in the rail at 1600 |

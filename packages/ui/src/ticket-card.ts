@@ -371,6 +371,8 @@ export class AyTicketCard extends LitElement {
 	@state() private menuItems: MenuItem[] = [];
 	@state() private undoTarget?: TicketRevision;
 	@query('ay-menu') private menu?: AyMenu;
+	/** The menu element exists only once its ⋮ was opened: 41 rows switching view would otherwise build 41 menus. */
+	@state() private menuWanted = false;
 
 	connectedCallback(): void {
 		super.connectedCallback();
@@ -562,6 +564,7 @@ export class AyTicketCard extends LitElement {
 		const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 400));
 		this.undoTarget = await Promise.race([lookup, timeout]);
 		this.menuItems = this.buildItems();
+		this.menuWanted = true;
 		await this.updateComplete;
 		await this.menu?.show(trigger);
 	}
@@ -610,6 +613,7 @@ export class AyTicketCard extends LitElement {
 	}
 
 	private renderMenu() {
+		if (!this.menuWanted) return nothing;
 		return html`<ay-menu
 			.items=${this.menuItems}
 			heading="Actions for #${this.ticket.id}"
