@@ -87,7 +87,8 @@ export const viewFromUrl = (search: string, fallback: ViewState): ViewState => {
 	});
 };
 
-export const writeViewToUrl = (state: ViewState, ticket: string | null, push = false): void => {
+/** The address that shows `state` with `ticket` open (or none). */
+export const urlForView = (state: ViewState, ticket: string | null): string => {
 	const url = new URL(window.location.href);
 	const params = url.searchParams;
 	const put = (key: string, value: string, isDefault: boolean) =>
@@ -100,8 +101,18 @@ export const writeViewToUrl = (state: ViewState, ticket: string | null, push = f
 	put('projects', state.projects.join(','), state.projects.length === 0);
 	put('media', '1', !state.media);
 	put('ticket', ticket ?? '', !ticket);
-	if (url.href === window.location.href) return;
-	// The entry that opened a ticket is marked, so closing it can step back instead of adding another entry.
-	if (push) history.pushState(ticket ? { ayTicketOpened: true } : null, '', url);
-	else history.replaceState(history.state, '', url);
+	return url.href;
+};
+
+/** History state on the entry that opened a ticket: the list address it was opened from. */
+export type TicketOpenedState = { ayTicketOpenedFrom: string };
+
+export const writeViewToUrl = (state: ViewState, ticket: string | null, push = false): void => {
+	const href = urlForView(state, ticket);
+	if (href === window.location.href) return;
+	// The entry that opened a ticket remembers the list it came from, so closing can step back to it.
+	if (push && ticket)
+		history.pushState({ ayTicketOpenedFrom: window.location.href } satisfies TicketOpenedState, '', href);
+	else if (push) history.pushState(null, '', href);
+	else history.replaceState(history.state, '', href);
 };

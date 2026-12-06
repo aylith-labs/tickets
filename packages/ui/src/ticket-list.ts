@@ -17,7 +17,16 @@ import {
 	statusName,
 } from './ticket-card';
 import { linkedTicket, ticketProjectKey } from './ticket-selection';
-import { preferencesOnly, readStoredView, storeView, type ViewState, viewFromUrl, writeViewToUrl } from './view-state';
+import {
+	preferencesOnly,
+	readStoredView,
+	storeView,
+	type TicketOpenedState,
+	urlForView,
+	type ViewState,
+	viewFromUrl,
+	writeViewToUrl,
+} from './view-state';
 import './dialog';
 import './menu';
 import './ticket-card';
@@ -929,6 +938,12 @@ export class AyTicketList extends LitElement {
 			}
 
 			/* Phone (host under 700 px): search takes its own line, chips wrap under the title. */
+			/* A phone's toast stands higher; leave room for it below the last row. */
+			.tk.phone .scroll {
+				padding-bottom: 136px;
+				scroll-padding-bottom: 136px;
+			}
+
 			.tk.phone .head {
 				padding: 12px 12px 8px;
 			}
@@ -1415,7 +1430,9 @@ export class AyTicketList extends LitElement {
 		this.selected = ticket;
 		// Closing a ticket that opening put in history steps back, so the phone's back gesture afterwards
 		// leaves the page instead of reopening it.
-		if (!ticket && before && this.urlState && history.state?.ayTicketOpened) {
+		// Only when the view is still the one it was opened from: a search or Show changed meanwhile is kept.
+		const openedFrom = (history.state as TicketOpenedState | null)?.ayTicketOpenedFrom;
+		if (!ticket && before && this.urlState && openedFrom && openedFrom === urlForView(this.view, null)) {
 			storeView(this.view);
 			history.back();
 			void this.updateComplete.then(() => this.focusCard(before));
@@ -1464,6 +1481,11 @@ export class AyTicketList extends LitElement {
 	// ---------- toast ----------
 
 	private showToast(detail: NotifyDetail): void {
+		// An empty message withdraws the toast (the change is reported elsewhere, such as the open details).
+		if (!detail.message) {
+			this.toast = undefined;
+			return;
+		}
 		this.toast = detail;
 		// Where keyboard focus was when the toast appeared; its action button hands focus back there.
 		// A press on the previous toast's own button is not a place to return to: that button is gone.
@@ -1528,7 +1550,14 @@ export class AyTicketList extends LitElement {
 	private onCreated(event: CustomEvent<TicketWithProject>): void {
 		const ticket = event.detail;
 		this.formOpen = false;
-		void this.refresh();
+		// The new ticket opens, so it is in view however the list is sorted (Oldest first puts it at the end).
+		void this.refresh().then(() => {
+			const key = ticket?.id ? cardKey(ticket) : '';
+			const fresh = this.tickets.find((candidate) => cardKey(candidate) === key);
+			if (!fresh) return;
+			this.select(fresh);
+			void this.updateComplete.then(() => this.focusCard(fresh));
+		});
 		if (!ticket?.id) return;
 		this.showToast({
 			message: `#${ticket.id} created.`,
