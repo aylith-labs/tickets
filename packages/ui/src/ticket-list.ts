@@ -41,6 +41,7 @@ const SORT_LABELS: Record<ViewState['sort'], string> = {
 
 const WIDE_BREAKPOINT = 1100;
 const NARROW_LIST = 880;
+const UNDO_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
 const TINY_LIST = 560;
 const COUNT_IN_TOOLBAR_FROM = 1040;
 const DEFAULT_DETAIL_WIDTH = 520;
@@ -780,6 +781,19 @@ export class AyTicketList extends LitElement {
 				}
 			}
 
+			.toast .ks {
+				margin-left: 6px;
+				font: 500 0.6875rem/1 var(--_font-mono, ui-monospace, monospace);
+				opacity: 0.7;
+			}
+
+			/* No keyboard on a touch screen: the shortcut hint would mean nothing. */
+			@media (pointer: coarse) {
+				.toast .ks {
+					display: none;
+				}
+			}
+
 			.toast {
 				position: fixed;
 				left: 50%;
@@ -1100,6 +1114,7 @@ export class AyTicketList extends LitElement {
 			this.now = Date.now();
 		}, 60_000);
 		this.addEventListener('keydown', this.onHostKey);
+		document.addEventListener('keydown', this.onUndoKey);
 	}
 
 	disconnectedCallback(): void {
@@ -1109,6 +1124,7 @@ export class AyTicketList extends LitElement {
 		this.hostObserver?.disconnect();
 		window.removeEventListener('resize', this.onResize);
 		window.removeEventListener('popstate', this.onPopState);
+		document.removeEventListener('keydown', this.onUndoKey);
 		this.mainObserver?.disconnect();
 		this.observedMain = undefined;
 		clearTimeout(this.toastTimer);
@@ -1184,6 +1200,10 @@ export class AyTicketList extends LitElement {
 		const { projects, media, q } = this.view;
 		if (!this.project && projects.length && !projects.includes(ticketProjectKey(ticket))) return false;
 		if (media && ticket.attachments.length === 0) return false;
+		return this.matchesQuery(ticket, q);
+	}
+
+	private matchesQuery(ticket: TicketWithProject, q: string): boolean {
 		const query = q.trim().toLowerCase();
 		if (!query) return true;
 		return (
@@ -1312,7 +1332,11 @@ export class AyTicketList extends LitElement {
 			const card = [...this.renderRoot.querySelectorAll<AyTicketCard>('ay-ticket-card')].find(
 				(element) => element.dataset.key === key,
 			);
-			card?.scrollIntoView({ block: 'nearest' });
+			if (!card) return;
+			// Opening the pane narrows the list and its rows reflow taller: scroll once that layout has settled.
+			void card.updateComplete.then(() =>
+				requestAnimationFrame(() => requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' }))),
+			);
 		});
 	}
 
@@ -1396,6 +1420,8 @@ export class AyTicketList extends LitElement {
 	private readonly onPopState = () => {
 		const params = new URLSearchParams(location.search);
 		this.view = viewFromUrl(location.search, preferencesOnly(this.view));
+		const before = this.selected;
+		if (before && !params.get('ticket')) void this.updateComplete.then(() => this.focusCard(before));
 		this.selected = undefined;
 		this.linkedClosed = false;
 		this.ticketId = params.get('ticket') ?? '';
@@ -1431,20 +1457,46 @@ export class AyTicketList extends LitElement {
 	private showToast(detail: NotifyDetail): void {
 		this.toast = detail;
 		// Where keyboard focus was when the toast appeared; its action button hands focus back there.
+		// A press on the previous toast's own button is not a place to return to: that button is gone.
 		const active = deepActiveElement();
-		if (active && active !== document.body) this.toastReturn = active as HTMLElement;
+		if (active && active !== document.body && !active.closest('.toast')) this.toastReturn = active as HTMLElement;
 		this.armToast();
 	}
 
 	private toastReturn?: HTMLElement;
 
-	private returnFocusAfterToast(): void {
-		const target = this.toastReturn?.isConnected
-			? this.toastReturn
-			: this.renderRoot.querySelector<AyTicketCard>('ay-ticket-card');
-		if (target instanceof HTMLElement && 'focusRow' in target) (target as AyTicketCard).focusRow();
-		else target?.focus();
+	private async runToastAction(): Promise<void> {
+		const action = this.toast?.action;
+		this.toast = undefined;
+		try {
+			await action?.run();
+			await this.updateComplete;
+			this.returnFocusAfterToast();
+		} catch (error) {
+			this.showToast({
+				message: `${action?.label ?? 'That'} failed: ${error instanceof Error ? error.message : "the tickets service didn't answer"}.`,
+			});
+		}
 	}
+
+	/** After a toast's action: the ticket it opened, else where focus was before; never an unrelated row. */
+	private returnFocusAfterToast(): void {
+		if (this.selected) {
+			this.focusCard(this.selected);
+			return;
+		}
+		if (this.toastReturn?.isConnected) this.toastReturn.focus();
+	}
+
+	/** The toast sits after the whole list, out of Tab's reach: Ctrl+Z (⌘Z) runs its Undo from anywhere outside a field. */
+	private readonly onUndoKey = (event: KeyboardEvent) => {
+		if (event.key.toLowerCase() !== 'z' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+		if (this.toast?.action?.label !== 'Undo') return;
+		const target = event.composedPath()[0] as HTMLElement | undefined;
+		if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+		event.preventDefault();
+		void this.runToastAction();
+	};
 
 	/** A toast with an action stays long enough to reach it, and never leaves while pointed at or focused. */
 	private armToast(): void {
@@ -1847,7 +1899,10 @@ export class AyTicketList extends LitElement {
 				}
 				<span class="sp"></span>
 				${this.phone ? nothing : this.renderViewSwitch()}
-				${this.countInListHead ? nothing : this.renderCount()}
+				${
+					// The board's columns carry their own counts; on a phone a total would sit alone on a line.
+					this.countInListHead || (this.phone && this.view.view === 'board') ? nothing : this.renderCount()
+				}
 			</div>
 		`;
 	}
@@ -2135,18 +2190,24 @@ export class AyTicketList extends LitElement {
 		</div>`;
 	}
 
-	/** A selected ticket that the search or filters hide gets a way back into view. */
+	/** A selected ticket the list hides gets the one reason it is hidden and the one way back into view. */
 	private renderHiddenSelection() {
 		const selected = this.selected;
-		if (!selected || this.view.view !== 'list' || this.visible.includes(selected)) return nothing;
+		// While a toast reports the change that moved it ("#0020 is back in Open."), the banner would say it twice.
+		if (!selected || this.toast || this.view.view !== 'list' || this.visible.includes(selected)) return nothing;
+		const where: Show = selected.archived ? 'archived' : this.matchesShow(selected, 'open') ? 'open' : 'done';
+		const [message, label, change] = !this.matchesShow(selected, this.view.show)
+			? [
+					`#${selected.id} is in ${SHOW_LABELS[where]}, not ${SHOW_LABELS[this.view.show]}.`,
+					`Go to ${SHOW_LABELS[where]}`,
+					{ show: where },
+				]
+			: !this.matchesQuery(selected, this.view.q)
+				? [`#${selected.id} doesn't match the search “${this.view.q}”.`, 'Clear search', { q: '' }]
+				: [`#${selected.id} is hidden by the filters.`, 'Remove filters', { q: '', projects: [], media: false }];
 		return html`<div class="banner" role="status">
-			${icon('alert')}<span>#${selected.id} is hidden by the current search, Show or filters.</span><span class="sp"></span>
-			<button
-				class="btn sm"
-				@click=${() => this.setView({ show: selected.archived ? 'archived' : this.matchesShow(selected, 'open') ? 'open' : 'done', q: '', projects: [], media: false })}
-			>
-				Show it
-			</button>
+			${icon('alert')}<span>${message}</span><span class="sp"></span>
+			<button class="btn sm" @click=${() => this.setView(change as Partial<ViewState>)}>${label}</button>
 		</div>`;
 	}
 
@@ -2337,21 +2398,10 @@ export class AyTicketList extends LitElement {
 							this.toast.action
 								? html`<button
 									class="btn sm"
-									@click=${async () => {
-										const action = this.toast?.action;
-										this.toast = undefined;
-										try {
-											await action?.run();
-											await this.updateComplete;
-											this.returnFocusAfterToast();
-										} catch (error) {
-											this.showToast({
-												message: `Undo failed: ${error instanceof Error ? error.message : "the tickets service didn't answer"}.`,
-											});
-										}
-									}}
+									aria-keyshortcuts=${this.toast.action.label === 'Undo' ? 'Control+Z Meta+Z' : nothing}
+									@click=${() => this.runToastAction()}
 								>
-									${this.toast.action.label}
+									${this.toast.action.label}${this.toast.action.label === 'Undo' ? html`<kbd class="ks">${UNDO_KEYS}</kbd>` : nothing}
 								</button>`
 								: nothing
 						}

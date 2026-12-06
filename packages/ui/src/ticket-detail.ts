@@ -1337,9 +1337,6 @@ export class AyTicketDetail extends LitElement {
 				: '',
 			!unavailable && this.terminals.length === 0 && this.meta ? 'No terminal is set up, so Launch is off.' : '',
 			!unavailable && noProvider ? 'No AI service is set up, so Improve with AI is off.' : '',
-			!unavailable && this.ticket.archived
-				? 'This ticket is archived: unarchive it to launch it or improve it with AI.'
-				: '',
 		].filter(Boolean);
 		return html`${reasons.length ? html`<p class="why">${reasons.join(' ')}</p>` : nothing}<div class="dact">
 			<span class="split">
@@ -1475,7 +1472,7 @@ export class AyTicketDetail extends LitElement {
 			${
 				ticket.archived
 					? html`<div class="banner">
-						${icon('archive')}<span class="msg">Archived. It is hidden from Open and Done, and Launch is off until you unarchive it.</span>
+						${icon('archive')}<span class="msg">Archived: hidden from Open and Done. Launch and Improve with AI are off until you unarchive it.</span>
 						<button class="btn" @click=${() => this.setArchived(false)}>Unarchive</button>
 					</div>`
 					: nothing
