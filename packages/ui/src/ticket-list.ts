@@ -908,6 +908,12 @@ export class AyTicketList extends LitElement {
 				padding: 4px 8px 4px 12px;
 			}
 
+			/* On phones the spacer follows the sort button, so a sort change moves nothing and the reserve only costs room. */
+			.tk.phone .main .mbtn.sort-by,
+			.tk.phone .main.narrow .mbtn.sort-by {
+				min-width: 0;
+			}
+
 			.tk.phone .grp {
 				padding: 0 12px;
 			}
@@ -962,6 +968,11 @@ export class AyTicketList extends LitElement {
 
 			.main.narrow .mbtn.grp-by {
 				min-width: 5.75rem;
+			}
+
+			/* Without "Grouped by", the group name stands alone and starts a phrase. */
+			.main.narrow .grp-by b {
+				text-transform: capitalize;
 			}
 
 			.main.narrow .mbtn.sort-by {
