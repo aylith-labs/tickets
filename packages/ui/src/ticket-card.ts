@@ -450,12 +450,13 @@ export class AyTicketCard extends LitElement {
 			this.notify({ message: `Improving #${id} with AI…` });
 			await this.client.enrich(project, id);
 			this.changed();
-			// The open ticket's details report the rewrite with their own Undo; withdraw the "Improving…" toast.
-			if (this.selected) {
+			const target = await enrichUndoTarget(this.client, project, id);
+			// The open ticket's details report an undoable rewrite with their own Undo; withdraw the "Improving…" toast.
+			// A rewrite that can't be undone is reported here, since the details only say so for their own button.
+			if (this.selected && target) {
 				this.notify({ message: '' });
 				return;
 			}
-			const target = await enrichUndoTarget(this.client, project, id);
 			this.notify(
 				target
 					? {

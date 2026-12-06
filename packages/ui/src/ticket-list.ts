@@ -1111,6 +1111,8 @@ export class AyTicketList extends LitElement {
 		if (this.urlState) {
 			// A link carries its own search; an old search kept in storage would hide its tickets.
 			this.view = viewFromUrl(location.search, preferencesOnly(readStoredView()));
+			// A remembered Board, grouping or sort goes into the address, so the address always says what is shown.
+			writeViewToUrl(this.view, new URLSearchParams(location.search).get('ticket'));
 			window.addEventListener('popstate', this.onPopState);
 			if (!this.ticketId) this.ticketId = new URLSearchParams(location.search).get('ticket') ?? '';
 		}
@@ -1430,11 +1432,18 @@ export class AyTicketList extends LitElement {
 		this.selected = ticket;
 		// Closing a ticket that opening put in history steps back, so the phone's back gesture afterwards
 		// leaves the page instead of reopening it.
-		// Only when the view is still the one it was opened from: a search or Show changed meanwhile is kept.
+		// Closing the ticket that opening put in history never adds an entry, so Back never reopens it: step back
+		// when the view is still the one it was opened from, otherwise rewrite this entry so a Show, search or
+		// view change made meanwhile is kept.
 		const openedFrom = (history.state as TicketOpenedState | null)?.ayTicketOpenedFrom;
-		if (!ticket && before && this.urlState && openedFrom && openedFrom === urlForView(this.view, null)) {
-			storeView(this.view);
-			history.back();
+		if (!ticket && before && this.urlState && openedFrom) {
+			if (openedFrom === urlForView(this.view, null)) {
+				storeView(this.view);
+				history.back();
+			} else {
+				storeView(this.view);
+				history.replaceState(null, '', urlForView(this.view, null));
+			}
 			void this.updateComplete.then(() => this.focusCard(before));
 			return;
 		}
@@ -1452,6 +1461,8 @@ export class AyTicketList extends LitElement {
 		this.linkedClosed = false;
 		this.ticketId = params.get('ticket') ?? '';
 		this.selectLinkedTicket();
+		// An older entry may predate a remembered Board, grouping or sort; the address says what is shown.
+		writeViewToUrl(this.view, this.ticketId || null);
 	};
 
 	private focusCard(ticket: TicketWithProject): void {
