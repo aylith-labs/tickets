@@ -93,6 +93,14 @@ const writeClipboard = async (text: string): Promise<void> => {
 /** A toast with an optional action button (Undo, Improve with AI). */
 export type NotifyDetail = { message: string; action?: { label: string; run: () => void | Promise<void> } };
 
+/** Why an AI rewrite has no Undo: folder stores keep no revisions; anything else is a failed history read. */
+export const noUndoReason = (meta: TicketsMeta | undefined, projectKey: string): string => {
+	const project = meta?.projects.find((entry) => (entry.id ?? entry.name) === projectKey);
+	return project?.location.kind === 'folder'
+		? "Folder stores keep no history, so it can't be undone."
+		: "Its history couldn't be read, so Undo isn't offered.";
+};
+
 /** The revision an AI-rewrite undo restores, present only while the latest revision is an enrich. */
 export const enrichUndoTarget = async (
 	client: TicketsClient,
@@ -437,7 +445,7 @@ export class AyTicketCard extends LitElement {
 							message: `AI rewrote #${id}.`,
 							action: { label: 'Undo', run: () => this.restore(target) },
 						}
-					: { message: `AI rewrote #${id}. This store keeps no history, so it can't be undone.` },
+					: { message: `AI rewrote #${id}. ${noUndoReason(this.meta, project)}` },
 			);
 		});
 	}

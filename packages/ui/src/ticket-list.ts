@@ -10,6 +10,7 @@ import {
 	enrichUndoTarget,
 	lastChange,
 	type NotifyDetail,
+	noUndoReason,
 	rowColumns,
 	STATUS_ORDER,
 	statusColor,
@@ -278,7 +279,7 @@ export class AyTicketList extends LitElement {
 
 			.ssel {
 				display: none;
-				min-width: 8.5rem;
+				min-width: 9rem;
 				justify-content: space-between;
 			}
 
@@ -768,6 +769,10 @@ export class AyTicketList extends LitElement {
 				max-width: calc(100vw - 24px);
 			}
 
+			.tk.phone ~ .toast {
+				bottom: 76px;
+			}
+
 			.toast:not(:has(button)) {
 				padding-right: 14px;
 			}
@@ -990,7 +995,7 @@ export class AyTicketList extends LitElement {
 	@state() private metaError = false;
 	@state() private tickets: TicketWithProject[] = [];
 	@state() private view: ViewState = readStoredView();
-	@state() private collapsed: Record<string, boolean> = readJson(COLLAPSED_KEY, { done: true });
+	@state() private collapsed: Record<string, boolean> = readJson(COLLAPSED_KEY, {});
 	@state() private selected?: TicketWithProject;
 	@state() private toast?: NotifyDetail;
 	@state() private loadError = '';
@@ -1201,11 +1206,22 @@ export class AyTicketList extends LitElement {
 				}),
 			);
 		}
+		if (changed.has('project') && changed.get('project') !== undefined) void this.refresh();
 		if (changed.has('selected') && this.selected) this.revealSelected();
 	}
 
+	/** Lands on the selected row: its group opens and the row scrolls into view. */
 	private revealSelected(): void {
-		const key = this.selected ? cardKey(this.selected) : '';
+		const selected = this.selected;
+		if (!selected) return;
+		const group =
+			this.view.group === 'status'
+				? selected.status
+				: this.view.group === 'project'
+					? ticketProjectKey(selected)
+					: 'all';
+		if (this.collapsed[group]) this.collapsed = { ...this.collapsed, [group]: false };
+		const key = cardKey(selected);
 		void this.updateComplete.then(() => {
 			const card = [...this.renderRoot.querySelectorAll<AyTicketCard>('ay-ticket-card')].find(
 				(element) => element.dataset.key === key,
@@ -1332,7 +1348,7 @@ export class AyTicketList extends LitElement {
 											},
 										},
 									}
-								: { message: `AI rewrote #${ticket.id}. This store keeps no history, so it can't be undone.` },
+								: { message: `AI rewrote #${ticket.id}. ${noUndoReason(this.meta, ticketProjectKey(ticket))}` },
 						);
 					} catch (error) {
 						this.showToast({ message: error instanceof Error ? error.message : 'Could not improve the ticket.' });
