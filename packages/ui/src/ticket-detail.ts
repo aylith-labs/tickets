@@ -12,8 +12,8 @@ import './menu';
 
 type Tab = 'details' | 'prompt' | 'media' | 'history';
 
-/** `ay-notify` detail; a host that renders `action` itself calls `preventDefault()` so the pane shows no copy. */
-export type NotifyDetail = { message: string; action?: { label: string; run: () => void } };
+/** `ay-notify` detail; the host's toast renders the message and the optional action button. */
+export type NotifyDetail = { message: string; action?: { label: string; run: () => void | Promise<void> } };
 
 const TABS: { id: Tab; label: string }[] = [
 	{ id: 'details', label: 'Details' },
@@ -239,6 +239,13 @@ export class AyTicketDetail extends LitElement {
 
 			.split {
 				display: inline-flex;
+			}
+
+			.why {
+				flex: none;
+				margin: -4px 18px 10px;
+				font-size: 0.8125rem;
+				color: var(--_text-muted);
 			}
 
 			.split > .btn:first-child {
@@ -504,7 +511,7 @@ export class AyTicketDetail extends LitElement {
 				gap: 12px;
 			}
 
-			.media h4 {
+			.mcol h4 {
 				display: flex;
 				align-items: center;
 				gap: 6px;
@@ -513,13 +520,19 @@ export class AyTicketDetail extends LitElement {
 				font-weight: 600;
 			}
 
-			.media h4 .muted {
+			.mcol h4 .muted {
 				font-weight: 400;
 				font-variant-numeric: tabular-nums;
 			}
 
 			.other {
 				margin-top: 12px;
+			}
+
+			.other .figs {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 0 12px;
 			}
 
 			figure {
@@ -661,33 +674,6 @@ export class AyTicketDetail extends LitElement {
 				color: var(--_text-muted);
 			}
 
-			.toast {
-				position: absolute;
-				left: 50%;
-				bottom: 16px;
-				translate: -50% 0;
-				z-index: 5;
-				display: flex;
-				align-items: center;
-				gap: 10px;
-				max-width: calc(100% - 24px);
-				padding: 6px 6px 6px 14px;
-				border-radius: 10px;
-				background: var(--_text);
-				color: var(--_bg);
-				font-size: 0.84375rem;
-				box-shadow: var(--_shadow-pop);
-			}
-
-			.toast .btn {
-				background: transparent;
-				color: var(--_bg);
-				border-color: color-mix(in srgb, var(--_bg) 35%, transparent);
-			}
-
-			.toast .btn:not(:disabled):hover {
-				background: color-mix(in srgb, var(--_bg) 15%, transparent);
-			}
 
 			@media (pointer: coarse) {
 				.split > .btn:last-child {
@@ -710,8 +696,6 @@ export class AyTicketDetail extends LitElement {
 				}
 
 				.closex,
-				.copylink,
-				.status .chev,
 				.crumb .tag,
 				.dact .lbl {
 					display: none;
@@ -722,7 +706,7 @@ export class AyTicketDetail extends LitElement {
 					padding: 8px 8px 4px 6px;
 				}
 
-				.dact > .btn {
+				.dact > .btn.handoff {
 					flex: none;
 					width: var(--_ctl);
 					padding: 0;
@@ -754,12 +738,16 @@ export class AyTicketDetail extends LitElement {
 					min-width: 0;
 				}
 
-				.toast {
-					bottom: 76px;
-				}
 
 				.media {
 					grid-template-columns: 1fr;
+				}
+			}
+
+			@media (max-width: 699px) and (pointer: coarse) {
+				.copylink,
+				.status .chev {
+					display: none;
 				}
 			}
 
@@ -783,7 +771,7 @@ export class AyTicketDetail extends LitElement {
 	@state() private revisions?: TicketRevision[];
 	@state() private prompt?: string;
 	@state() private promptError = '';
-	@state() private enriching = false;
+	@state() private enrichingKey = '';
 	@state() private enrichError = '';
 	@state() private folderRewritten = false;
 	@state() private dismissedRewrite = '';
@@ -792,8 +780,6 @@ export class AyTicketDetail extends LitElement {
 	@state() private uploadError = '';
 	@state() private diffOpen = '';
 	@state() private diff?: { from: TicketWithProject; to: TicketWithProject };
-	@state() private toast?: NotifyDetail;
-	private toastTimer?: ReturnType<typeof setTimeout>;
 
 	private readonly onKeydown = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -811,7 +797,6 @@ export class AyTicketDetail extends LitElement {
 	disconnectedCallback(): void {
 		super.disconnectedCallback();
 		document.removeEventListener('keydown', this.onKeydown);
-		clearTimeout(this.toastTimer);
 	}
 
 	/** Docked, the element stays mounted across ticket switches: reset per-ticket state and reload. */
@@ -841,6 +826,10 @@ export class AyTicketDetail extends LitElement {
 		return `${ticketProjectKey(ticket)}/${ticket.id}`;
 	}
 
+	private get enriching(): boolean {
+		return this.enrichingKey === this.key;
+	}
+
 	private get key(): string {
 		return this.keyOf(this.ticket);
 	}
@@ -859,8 +848,10 @@ export class AyTicketDetail extends LitElement {
 		return this.meta?.terminals ?? [];
 	}
 
+	/** Read on every render and launch: a row's launch button writes the same key while this pane stays mounted. */
 	private get terminal(): { id: string; label: string } | undefined {
-		return this.terminals.find((terminal) => terminal.id === this.terminalId) ?? this.terminals[0];
+		const id = localStorage.getItem(TERMINAL_KEY) ?? this.terminalId;
+		return this.terminals.find((terminal) => terminal.id === id) ?? this.terminals[0];
 	}
 
 	private async loadRevisions(): Promise<void> {
@@ -891,20 +882,7 @@ export class AyTicketDetail extends LitElement {
 
 	private notify(message: string, action?: NotifyDetail['action']): void {
 		const detail: NotifyDetail = action ? { message, action } : { message };
-		const event = new CustomEvent<NotifyDetail>('ay-notify', {
-			detail,
-			bubbles: true,
-			composed: true,
-			cancelable: true,
-		});
-		const unhandled = this.dispatchEvent(event);
-		if (action && unhandled) {
-			clearTimeout(this.toastTimer);
-			this.toast = detail;
-			this.toastTimer = setTimeout(() => {
-				this.toast = undefined;
-			}, 6000);
-		}
+		this.dispatchEvent(new CustomEvent<NotifyDetail>('ay-notify', { detail, bubbles: true, composed: true }));
 	}
 
 	private async attempt(work: () => Promise<void>): Promise<void> {
@@ -993,7 +971,7 @@ export class AyTicketDetail extends LitElement {
 		if (this.enriching) return;
 		const ticket = this.ticket;
 		const key = this.key;
-		this.enriching = true;
+		this.enrichingKey = key;
 		this.enrichError = '';
 		try {
 			const updated = await this.client.enrich(ticketProjectKey(ticket), ticket.id);
@@ -1006,7 +984,7 @@ export class AyTicketDetail extends LitElement {
 		} catch (error) {
 			if (key === this.key) this.enrichError = error instanceof Error ? error.message : 'The AI rewrite failed';
 		} finally {
-			this.enriching = false;
+			if (this.enrichingKey === key) this.enrichingKey = '';
 		}
 	}
 
@@ -1157,30 +1135,10 @@ export class AyTicketDetail extends LitElement {
 			<div class="dbody" role="tabpanel" aria-label=${TABS.find((tab) => tab.id === this.tab)?.label ?? ''}>
 				${this.renderBody()}
 			</div>
-			${this.toast ? this.renderToast(this.toast) : nothing}
 		</div>`;
 		if (this.docked) return panel;
 		return html`<div class="backdrop" @click=${this.close}></div>
 			${panel}`;
-	}
-
-	private renderToast(toast: NotifyDetail) {
-		return html`<div class="toast" role="status">
-			<span>${toast.message}</span>
-			${
-				toast.action
-					? html`<button
-						class="btn"
-						@click=${() => {
-							toast.action?.run();
-							this.toast = undefined;
-						}}
-					>
-						${toast.action.label}
-					</button>`
-					: nothing
-			}
-		</div>`;
 	}
 
 	private renderHead() {
@@ -1295,7 +1253,14 @@ export class AyTicketDetail extends LitElement {
 			checked: terminal.id === this.terminal?.id,
 		}));
 		const noProvider = (this.meta?.enrichProviders.length ?? 1) === 0;
-		return html`<div class="dact">
+		const reasons = [
+			unavailable
+				? `The ${this.ticket.project} store is unavailable (${this.project?.unavailable}). Launch, Copy prompt and Improve with AI need it.`
+				: '',
+			!unavailable && this.terminals.length === 0 && this.meta ? 'No terminal is configured, so Launch is off.' : '',
+			!unavailable && noProvider ? 'No AI provider is configured, so Improve with AI is off.' : '',
+		].filter(Boolean);
+		return html`${reasons.length ? html`<p class="why">${reasons.join(' ')}</p>` : nothing}<div class="dact">
 			<span class="split">
 				<button class="btn btn-primary" ?disabled=${launchBlocked} @click=${this.launch}>
 					${icon('play')} ${stacked(terminalLabels, `Launch in ${this.terminal?.label ?? 'a terminal'}`)}
@@ -1318,11 +1283,11 @@ export class AyTicketDetail extends LitElement {
 				.items=${terminalItems}
 				@ay-pick=${(event: CustomEvent<{ value: string }>) => this.chooseTerminal(event.detail.value)}
 			></ay-menu>
-			<button class="btn" aria-label="Copy prompt" ?disabled=${unavailable} @click=${this.copyPrompt}>
+			<button class="btn handoff" aria-label="Copy prompt" ?disabled=${unavailable} @click=${this.copyPrompt}>
 				${icon('copy')}<span class="lbl">Copy prompt</span>
 			</button>
 			<button
-				class="btn"
+				class="btn handoff"
 				?disabled=${unavailable || this.enriching || noProvider}
 				aria-label="Improve with AI"
 				aria-busy=${this.enriching ? 'true' : 'false'}
@@ -1425,7 +1390,7 @@ export class AyTicketDetail extends LitElement {
 			${
 				ticket.archived
 					? html`<div class="banner">
-						${icon('archive')}<span class="msg">Archived. It is hidden from Open and Done.</span>
+						${icon('archive')}<span class="msg">Archived. It is hidden from Open and Done, and Launch is off until you unarchive it.</span>
 						<button class="btn" @click=${() => this.setArchived(false)}>Unarchive</button>
 					</div>`
 					: nothing
@@ -1513,11 +1478,11 @@ export class AyTicketDetail extends LitElement {
 		const attachments = this.ticket.attachments;
 		const column = (kind: 'before' | 'after' | 'other', label: string) => {
 			const items = attachments.filter((attachment) => attachment.kind === kind);
-			return html`<div class=${kind === 'other' ? 'other' : ''}>
+			return html`<div class="mcol ${kind === 'other' ? 'other' : ''}">
 				<h4>${label}<span class="muted">${items.length}</span></h4>
 				${
 					items.length
-						? items.map(
+						? html`<div class="figs">${items.map(
 								(attachment) => html`<figure>
 									${
 										attachment.type === 'video'
@@ -1528,7 +1493,7 @@ export class AyTicketDetail extends LitElement {
 									}
 									<figcaption>${attachment.label ?? label}</figcaption>
 								</figure>`,
-							)
+							)}</div>`
 						: html`<div class="none">No ${label.toLowerCase()} capture yet</div>`
 				}
 			</div>`;
