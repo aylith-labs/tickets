@@ -136,11 +136,14 @@ const main = async (): Promise<void> => {
 	const malformed = route.kind === 'error' && route.key === undefined;
 	let list: HTMLElement | undefined;
 	let scope = scopeFor(route);
+	let shownPath = location.pathname;
 	let counts: Map<string, number> | undefined;
 
 	// Switching project swaps the scope in place: the page, its rail, fonts and the list's live stream stay loaded.
 	const navigate = (href: string, push = true): void => {
 		const url = new URL(href, location.origin);
+		// Back or Forward within one project only moves the open ticket, which the list follows itself.
+		if (!push && url.pathname === shownPath) return;
 		const next = resolveProjectRoute(url.pathname, projects);
 		if (!list || url.origin !== location.origin || next.kind === 'error') {
 			location.assign(url.href);
@@ -150,10 +153,19 @@ const main = async (): Promise<void> => {
 		params.delete('ticket');
 		const search = params.size ? `?${params}` : '';
 		if (push) history.pushState(null, '', `${url.pathname}${search}`);
+		shownPath = url.pathname;
 		route = next;
 		scope = scopeFor(route);
 		const fresh = buildLead(scope, meta, aboutFor(route), navigate);
+		const focusWasInLead = head.lead.contains(document.activeElement) || document.activeElement === document.body;
 		head.lead.replaceWith(fresh.lead);
+		// The picker that was used is rebuilt; keyboard focus moves to the new one instead of the page.
+		if (focusWasInLead) {
+			requestAnimationFrame(() => {
+				const picker = fresh.lead.querySelector<HTMLElement>('.picker');
+				if (picker?.offsetParent) picker.focus({ preventScroll: true });
+			});
+		}
 		head = fresh;
 		document.title = titleFor(route, scope);
 		list.removeAttribute('ticket-id');

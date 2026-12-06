@@ -1056,7 +1056,9 @@ export class AyTicketList extends LitElement {
 	connectedCallback(): void {
 		super.connectedCallback();
 		if (this.urlState) {
-			this.view = viewFromUrl(location.search, readStoredView());
+			// A link carries its own search; an old search kept in storage would hide its tickets.
+			this.view = viewFromUrl(location.search, { ...readStoredView(), q: '' });
+			window.addEventListener('popstate', this.onPopState);
 			if (!this.ticketId) this.ticketId = new URLSearchParams(location.search).get('ticket') ?? '';
 		}
 		this.client = new TicketsClient(this.apiBase);
@@ -1083,6 +1085,7 @@ export class AyTicketList extends LitElement {
 		this.unsubscribe?.();
 		this.hostObserver?.disconnect();
 		window.removeEventListener('resize', this.onResize);
+		window.removeEventListener('popstate', this.onPopState);
 		this.mainObserver?.disconnect();
 		this.observedMain = undefined;
 		clearTimeout(this.toastTimer);
@@ -1138,6 +1141,11 @@ export class AyTicketList extends LitElement {
 		return named.length > 1 ? { kind: 'ambiguous', matches: named } : { kind: 'missing' };
 	}
 
+	/** Grouping by project means nothing inside one project, so there it falls back to status. */
+	private get groupBy(): ViewState['group'] {
+		return this.project && this.view.group === 'project' ? 'status' : this.view.group;
+	}
+
 	private get scoped(): TicketWithProject[] {
 		return this.tickets;
 	}
@@ -1168,8 +1176,9 @@ export class AyTicketList extends LitElement {
 	}
 
 	private get showCounts(): Record<Show, number> {
-		const counts: Record<Show, number> = { open: 0, done: 0, archived: 0, all: this.scoped.length };
-		for (const ticket of this.scoped) {
+		const filtered = this.scoped.filter((ticket) => this.matchesFilters(ticket));
+		const counts: Record<Show, number> = { open: 0, done: 0, archived: 0, all: filtered.length };
+		for (const ticket of filtered) {
 			if (ticket.archived) counts.archived++;
 			else if (ticket.status === 'done') counts.done++;
 			else counts.open++;
@@ -1200,8 +1209,8 @@ export class AyTicketList extends LitElement {
 	}
 
 	private groups(tickets: TicketWithProject[]): Group[] {
-		if (this.view.group === 'none') return [{ key: 'all', label: 'All tickets', tickets }];
-		if (this.view.group === 'project') {
+		if (this.groupBy === 'none') return [{ key: 'all', label: 'All tickets', tickets }];
+		if (this.groupBy === 'project') {
 			const keys = [...new Set(tickets.map(ticketProjectKey))];
 			return keys.map((key) => {
 				const inGroup = tickets.filter((ticket) => ticketProjectKey(ticket) === key);
@@ -1221,6 +1230,14 @@ export class AyTicketList extends LitElement {
 	// ---------- lifecycle ----------
 
 	protected willUpdate(changed: PropertyValues): void {
+		if (changed.has('project') && changed.get('project') !== undefined) {
+			// Another project's rows, counts and selection must never show under this project's name.
+			this.tickets = [];
+			this.hasRead = false;
+			this.loadError = '';
+			this.selected = undefined;
+			this.linkedClosed = false;
+		}
 		if (changed.has('ticketId') && changed.get('ticketId') !== undefined) {
 			this.linkedClosed = false;
 			this.selected = undefined;
@@ -1260,11 +1277,7 @@ export class AyTicketList extends LitElement {
 		const selected = this.selected;
 		if (!selected) return;
 		const group =
-			this.view.group === 'status'
-				? selected.status
-				: this.view.group === 'project'
-					? ticketProjectKey(selected)
-					: 'all';
+			this.groupBy === 'status' ? selected.status : this.groupBy === 'project' ? ticketProjectKey(selected) : 'all';
 		if (this.collapsed[group]) this.collapsed = { ...this.collapsed, [group]: false };
 		const key = cardKey(selected);
 		void this.updateComplete.then(() => {
@@ -1327,17 +1340,39 @@ export class AyTicketList extends LitElement {
 		this.persist();
 	}
 
-	private persist(): void {
+	private persist(push = false): void {
 		storeView(this.view);
 		if (!this.urlState) return;
-		const ticket = this.selected && this.project ? this.selected.id : null;
-		writeViewToUrl(this.view, ticket);
+		const selected = this.selected;
+		const ticket = selected ? (this.project ? selected.id : `${ticketProjectKey(selected)}/${selected.id}`) : null;
+		writeViewToUrl(this.view, ticket, push);
 	}
 
+	/** Opening a ticket from the list, or closing it, is a step Back undoes; moving between open tickets is not. */
 	private select(ticket: TicketWithProject | undefined): void {
+		const before = this.selected;
 		this.linkedClosed = true;
 		this.selected = ticket;
-		this.persist();
+		this.persist(!before !== !ticket);
+		if (!ticket && before) void this.updateComplete.then(() => this.focusCard(before));
+	}
+
+	/** Back and Forward restore the ticket the address names. */
+	private readonly onPopState = () => {
+		const params = new URLSearchParams(location.search);
+		this.view = viewFromUrl(location.search, { ...this.view, q: '' });
+		this.selected = undefined;
+		this.linkedClosed = false;
+		this.ticketId = params.get('ticket') ?? '';
+		this.selectLinkedTicket();
+	};
+
+	private focusCard(ticket: TicketWithProject): void {
+		const key = cardKey(ticket);
+		const card = [...this.renderRoot.querySelectorAll<AyTicketCard>('ay-ticket-card')].find(
+			(candidate) => candidate.ticket && cardKey(candidate.ticket) === key,
+		);
+		card?.focusRow();
 	}
 
 	private toggleGroup(key: string): void {
@@ -1360,10 +1395,22 @@ export class AyTicketList extends LitElement {
 
 	private showToast(detail: NotifyDetail): void {
 		this.toast = detail;
+		this.armToast();
+	}
+
+	/** A toast with an action stays long enough to reach it, and never leaves while pointed at or focused. */
+	private armToast(): void {
 		clearTimeout(this.toastTimer);
-		this.toastTimer = setTimeout(() => {
-			this.toast = undefined;
-		}, 5000);
+		this.toastTimer = setTimeout(
+			() => {
+				this.toast = undefined;
+			},
+			this.toast?.action ? 10_000 : 5000,
+		);
+	}
+
+	private holdToast(): void {
+		clearTimeout(this.toastTimer);
 	}
 
 	private onCreated(event: CustomEvent<TicketWithProject>): void {
@@ -1426,9 +1473,9 @@ export class AyTicketList extends LitElement {
 
 	private get groupItems(): MenuItem[] {
 		return [
-			{ value: 'status', label: 'Status', checked: this.view.group === 'status' },
-			{ value: 'project', label: 'Project', checked: this.view.group === 'project', disabled: Boolean(this.project) },
-			{ value: 'none', label: 'No grouping', checked: this.view.group === 'none' },
+			{ value: 'status', label: 'Status', checked: this.groupBy === 'status' },
+			{ value: 'project', label: 'Project', checked: this.groupBy === 'project', disabled: Boolean(this.project) },
+			{ value: 'none', label: 'No grouping', checked: this.groupBy === 'none' },
 		];
 	}
 
@@ -1778,7 +1825,7 @@ export class AyTicketList extends LitElement {
 
 	private renderListHead(groups: Group[]) {
 		const anyOpen = groups.some((group) => !this.collapsed[group.key]);
-		const collapsible = this.view.group !== 'none' && groups.length >= 2;
+		const collapsible = this.groupBy !== 'none' && groups.length >= 2;
 		const label = anyOpen ? 'Collapse all groups' : 'Expand all groups';
 		return html`
 			<div class="lhead">
@@ -1786,10 +1833,10 @@ export class AyTicketList extends LitElement {
 					class="mbtn grp-by"
 					aria-haspopup="menu"
 					aria-expanded="false"
-					aria-label="Grouped by ${GROUP_LABELS[this.view.group]}"
+					aria-label="Grouped by ${GROUP_LABELS[this.groupBy]}"
 					@click=${(event: Event) => this.openMenu('ay-menu.group-menu', event)}
 				>
-					<span class="lw">Grouped by </span><b>${GROUP_LABELS[this.view.group]}</b>${icon('chev')}
+					<span class="lw">Grouped by </span><b>${GROUP_LABELS[this.groupBy]}</b>${icon('chev')}
 				</button>
 				<button
 					class="mbtn sort-by"
@@ -1823,8 +1870,8 @@ export class AyTicketList extends LitElement {
 			.client=${this.client}
 			.meta=${this.meta}
 			.now=${this.now}
-			?hideProject=${Boolean(this.project) || (!board && this.view.group === 'project')}
-			?showStatus=${!board && this.view.group !== 'status'}
+			?hideProject=${Boolean(this.project) || (!board && this.groupBy === 'project')}
+			?showStatus=${!board && this.groupBy !== 'status'}
 			?showMedia=${this.showMedia}
 			?compact=${!board && this.narrow}
 			?selected=${key === selectedKey}
@@ -1850,7 +1897,11 @@ export class AyTicketList extends LitElement {
 			<p>${this.scoped.length} tickets in ${scoped?.name ?? 'all projects'} are hidden by the filters above.</p>
 			<div class="acts">
 				${q ? html`<button class="btn sm" @click=${() => this.setView({ q: '' })}>Remove search “${q}”</button>` : nothing}
-				${show !== 'all' ? html`<button class="btn sm" @click=${() => this.setView({ show: 'all' })}>Show all statuses</button>` : nothing}
+				${
+					show !== 'all' && this.scoped.some((ticket) => this.matchesFilters(ticket))
+						? html`<button class="btn sm" @click=${() => this.setView({ show: 'all' })}>Show all statuses</button>`
+						: nothing
+				}
 				${this.filterCount ? html`<button class="btn sm" @click=${() => this.setView({ projects: [], media: false })}>Remove filters</button>` : nothing}
 			</div>
 		</div>`;
@@ -1861,9 +1912,9 @@ export class AyTicketList extends LitElement {
 		const groups = this.groups(visible);
 		const head = this.renderListHead(groups);
 		if (!visible.length) return html`${head}<div class="scroll">${this.renderEmpty()}</div>`;
-		const showStatus = this.view.group !== 'status';
+		const showStatus = this.groupBy !== 'status';
 		const showMedia = this.showMedia;
-		const hideProject = Boolean(this.project) || this.view.group === 'project';
+		const hideProject = Boolean(this.project) || this.groupBy === 'project';
 		return html`
 			${head}
 			<div class="scroll">
@@ -1876,9 +1927,9 @@ export class AyTicketList extends LitElement {
 					return html`<section>
 						<button class="grp" aria-expanded=${open} @click=${() => this.toggleGroup(group.key)}>
 							<span class="chev">${icon('chev')}</span>
-							${this.view.group === 'status' ? html`<span class="sdot" style="--_s: ${statusColor(group.key)}"></span>` : nothing}
+							${this.groupBy === 'status' ? html`<span class="sdot" style="--_s: ${statusColor(group.key)}"></span>` : nothing}
 							${group.label} <span class="c">${group.tickets.length}</span>
-							${this.view.group === 'status' && group.key === 'in_progress' ? html`<span class="hint">Started, not finished</span>` : nothing}
+							${this.groupBy === 'status' && group.key === 'in_progress' ? html`<span class="hint">Started, not finished</span>` : nothing}
 						</button>
 						${open ? html`<div class="rows" role="list" aria-label=${group.label}>${repeat(this.sorted(group.tickets), cardKey, (ticket) => this.renderCard(ticket, false))}</div>` : nothing}
 					</section>`;
@@ -2219,7 +2270,14 @@ export class AyTicketList extends LitElement {
 			</ay-dialog>
 			${
 				this.toast
-					? html`<div class="toast" role="status">
+					? html`<div
+						class="toast"
+						role="status"
+						@mouseenter=${this.holdToast}
+						@mouseleave=${this.armToast}
+						@focusin=${this.holdToast}
+						@focusout=${this.armToast}
+					>
 						<span>${this.toast.message}</span>
 						${
 							this.toast.action

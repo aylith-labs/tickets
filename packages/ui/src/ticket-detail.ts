@@ -23,7 +23,9 @@ const TABS: { id: Tab; label: string }[] = [
 	{ id: 'history', label: 'History' },
 ];
 
-const TAB_KEY = 'ay-tickets:detail-tab';
+type Draft = { title: string; description: string };
+/** Unsaved edits per ticket for this page's life. */
+const drafts = new Map<string, Draft>();
 export const TERMINAL_KEY = 'ay-tickets:last-terminal';
 
 const STATUS_NAMES: Record<string, string> = {
@@ -767,7 +769,7 @@ export class AyTicketDetail extends LitElement {
 	/** The parent lays the pane out and sizes it; without it the element is its own drawer over the page. */
 	@property({ type: Boolean, reflect: true }) docked = false;
 
-	@state() private tab: Tab = (localStorage.getItem(TAB_KEY) as Tab | null) ?? 'details';
+	@state() private tab: Tab = 'details';
 	@state() private editing = false;
 	@state() private revisions?: TicketRevision[];
 	@state() private prompt?: string;
@@ -791,9 +793,16 @@ export class AyTicketDetail extends LitElement {
 
 	private readonly onKeydown = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		if (event.composedPath().some((node) => node instanceof HTMLDialogElement && node.open)) return;
-		if (this.editing) this.editing = false;
-		else this.close();
+		const path = event.composedPath();
+		if (path.some((node) => node instanceof HTMLDialogElement && node.open)) return;
+		if (this.editing) {
+			this.stashDraft();
+			this.editing = false;
+			return;
+		}
+		// Escape in a field elsewhere (the list's search) belongs to that field.
+		if (path.some((node) => node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return;
+		this.close();
 	};
 
 	connectedCallback(): void {
@@ -813,7 +822,9 @@ export class AyTicketDetail extends LitElement {
 		const previous = changed.get('ticket') as TicketWithProject | undefined;
 		const switched = !previous || this.keyOf(previous) !== this.keyOf(this.ticket);
 		if (switched) {
+			if (previous) this.stashDraft(previous);
 			this.editing = false;
+			this.tab = 'details';
 			this.revisions = undefined;
 			this.prompt = undefined;
 			this.promptError = '';
@@ -823,7 +834,6 @@ export class AyTicketDetail extends LitElement {
 			this.diffOpen = '';
 			this.diff = undefined;
 			void this.loadRevisions();
-			if (this.tab === 'prompt') void this.loadPrompt();
 		} else if (previous && previous.updated !== this.ticket.updated) {
 			void this.loadRevisions();
 			if (this.tab === 'prompt') void this.loadPrompt();
@@ -904,7 +914,6 @@ export class AyTicketDetail extends LitElement {
 
 	private selectTab(tab: Tab): void {
 		this.tab = tab;
-		localStorage.setItem(TAB_KEY, tab);
 		if (tab === 'prompt' && this.prompt === undefined) void this.loadPrompt();
 	}
 
@@ -1080,6 +1089,20 @@ export class AyTicketDetail extends LitElement {
 		});
 	}
 
+	/** Unsaved title and description edits survive Escape and switching tickets; Cancel discards them. */
+	private stashDraft(ticket: TicketWithProject = this.ticket): void {
+		if (!this.editing) return;
+		const title = this.renderRoot.querySelector<HTMLInputElement>('.edit-t')?.value ?? ticket.title;
+		const description = this.renderRoot.querySelector<HTMLTextAreaElement>('.edit-d')?.value ?? ticket.description;
+		if (title === ticket.title && description === ticket.description) return;
+		drafts.set(this.keyOf(ticket), { title, description });
+		this.notify(`Your unsaved changes to #${ticket.id} are kept. Choose Edit to carry on.`);
+	}
+
+	private get draft(): Draft | undefined {
+		return drafts.get(this.keyOf(this.ticket));
+	}
+
 	private startEdit(): void {
 		this.selectTab('details');
 		this.editing = true;
@@ -1096,6 +1119,7 @@ export class AyTicketDetail extends LitElement {
 		const ticket = this.ticket;
 		await this.attempt(async () => {
 			this.changed(await this.client.patch(ticketProjectKey(ticket), ticket.id, { title, description }));
+			drafts.delete(this.keyOf(ticket));
 			this.editing = false;
 			this.notify('Changes saved.');
 		});
@@ -1236,7 +1260,7 @@ export class AyTicketDetail extends LitElement {
 						name="title"
 						aria-label="Title"
 						required
-						.value=${this.ticket.title}
+						.value=${this.draft?.title ?? this.ticket.title}
 						@keydown=${(event: KeyboardEvent) => {
 							if (event.key === 'Enter') void this.saveEdit();
 						}}
@@ -1251,12 +1275,14 @@ export class AyTicketDetail extends LitElement {
 			return html`<div class="dact">
 				<button class="btn btn-primary" @click=${this.saveEdit}>Save changes</button>
 				<button class="btn" @click=${() => {
+					drafts.delete(this.keyOf(this.ticket));
 					this.editing = false;
 				}}>Cancel</button>
 			</div>`;
 		}
 		const unavailable = !!this.project?.unavailable;
-		const launchBlocked = unavailable || this.ticket.archived || !this.terminal || this.launching;
+		// Busy states are aria-busy, not disabled: disabling the focused button would drop keyboard focus to the page.
+		const launchBlocked = unavailable || this.ticket.archived || !this.terminal;
 		const terminalLabels = this.terminals.map((terminal) => `Launch in ${terminal.label}`);
 		const terminalItems: MenuItem[] = this.terminals.map((terminal) => ({
 			value: terminal.id,
@@ -1273,7 +1299,12 @@ export class AyTicketDetail extends LitElement {
 		].filter(Boolean);
 		return html`${reasons.length ? html`<p class="why">${reasons.join(' ')}</p>` : nothing}<div class="dact">
 			<span class="split">
-				<button class="btn btn-primary" ?disabled=${launchBlocked} @click=${this.launch}>
+				<button
+					class="btn btn-primary"
+					?disabled=${launchBlocked}
+					aria-busy=${this.launching ? 'true' : 'false'}
+					@click=${this.launch}
+				>
 					${icon('play')} ${stacked(terminalLabels, `Launch in ${this.terminal?.label ?? 'a terminal'}`)}
 				</button>
 				<button
@@ -1299,7 +1330,7 @@ export class AyTicketDetail extends LitElement {
 			</button>
 			<button
 				class="btn handoff"
-				?disabled=${unavailable || this.enriching || noProvider}
+				?disabled=${unavailable || noProvider}
 				aria-label="Improve with AI"
 				aria-busy=${this.enriching ? 'true' : 'false'}
 				@click=${this.enrich}
@@ -1338,7 +1369,7 @@ export class AyTicketDetail extends LitElement {
 				class="edit-d"
 				name="description"
 				aria-label="Description (markdown)"
-				.value=${this.ticket.description}
+				.value=${this.draft?.description ?? this.ticket.description}
 				@keydown=${(event: KeyboardEvent) => {
 					if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void this.saveEdit();
 				}}

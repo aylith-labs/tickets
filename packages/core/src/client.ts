@@ -182,6 +182,15 @@ export class TicketsClient {
 	subscribe(onChange: () => void): () => void {
 		const source = new EventSource(`${this.apiBase}/events`);
 		source.addEventListener('change', onChange);
+		// After a dropped connection the browser reconnects; changes missed meanwhile arrive as one reload.
+		let dropped = false;
+		source.addEventListener('error', () => {
+			dropped = true;
+		});
+		source.addEventListener('open', () => {
+			if (dropped) onChange();
+			dropped = false;
+		});
 		return () => source.close();
 	}
 }

@@ -39,3 +39,7 @@ test('stable project ID precedes colliding display names; no first match fallbac
 	expect(ticketProjectKey(a)).toBe('a');
 	expect(ticketProjectKey(ticket())).toBe('Same name');
 });
+
+test('an All projects link names the project before the number', () => {
+	expect(readTicketRoute('?ticket=dev-git-01%2F0001')).toEqual({ id: 'dev-git-01/0001' });
+});

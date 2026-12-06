@@ -494,9 +494,15 @@ export class AyTicketCard extends LitElement {
 	private setArchived(archived: boolean): Promise<void> {
 		const { id } = this.ticket;
 		const project = this.projectKey;
+		// The row leaves the view, so keyboard focus moves to its neighbour instead of falling to the page.
+		const root = this.getRootNode() as Document | ShadowRoot;
+		const cards = [...root.querySelectorAll<AyTicketCard>('ay-ticket-card')];
+		const index = cards.indexOf(this);
+		const neighbour = cards[index + 1] ?? cards[index - 1];
 		return this.guard(async () => {
 			if (archived) await this.client.archive(project, id);
 			else await this.client.patch(project, id, { archived: false });
+			neighbour?.focusRow();
 			this.notify(
 				archived
 					? {
@@ -535,14 +541,23 @@ export class AyTicketCard extends LitElement {
 		);
 		const items: MenuItem[] = [
 			...(this.selected ? [] : [{ value: 'open', label: 'Open details' }]),
-			{ value: 'launch', label: last ? `Launch in ${last.label}` : 'Launch', disabled: !last || this.unavailable },
-			...others.map((terminal) => ({
-				value: `term:${terminal.id}`,
-				label: `Launch in ${terminal.label}`,
-				disabled: this.unavailable,
-			})),
+			// An archived ticket is put away: unarchive it before launching or rewriting it.
+			...(this.ticket.archived
+				? []
+				: [
+						{
+							value: 'launch',
+							label: last ? `Launch in ${last.label}` : 'Launch',
+							disabled: !last || this.unavailable,
+						},
+						...others.map((terminal) => ({
+							value: `term:${terminal.id}`,
+							label: `Launch in ${terminal.label}`,
+							disabled: this.unavailable,
+						})),
+					]),
 			{ value: 'prompt', label: 'Copy prompt' },
-			{ value: 'enrich', label: 'Improve with AI', disabled: this.unavailable },
+			...(this.ticket.archived ? [] : [{ value: 'enrich', label: 'Improve with AI', disabled: this.unavailable }]),
 		];
 		if (this.undoTarget) items.push({ value: 'undoai', label: 'Undo AI rewrite' });
 		statuses.forEach((status, index) => {
@@ -701,7 +716,8 @@ export class AyTicketCard extends LitElement {
 					<button
 						class="btn sm icon ghost"
 						aria-label=${launchLabel}
-						?disabled=${!last || this.unavailable || ticket.archived || this.launching}
+						?disabled=${!last || this.unavailable || ticket.archived}
+						aria-busy=${this.launching ? 'true' : 'false'}
 						@click=${(event: Event) => {
 							event.stopPropagation();
 							void this.launch(last);

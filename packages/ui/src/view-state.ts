@@ -75,7 +75,7 @@ export const viewFromUrl = (search: string, fallback: ViewState): ViewState => {
 	});
 };
 
-export const writeViewToUrl = (state: ViewState, ticket: string | null): void => {
+export const writeViewToUrl = (state: ViewState, ticket: string | null, push = false): void => {
 	const url = new URL(window.location.href);
 	const params = url.searchParams;
 	const put = (key: string, value: string, isDefault: boolean) =>
@@ -88,5 +88,7 @@ export const writeViewToUrl = (state: ViewState, ticket: string | null): void =>
 	put('projects', state.projects.join(','), state.projects.length === 0);
 	put('media', '1', !state.media);
 	put('ticket', ticket ?? '', !ticket);
-	if (url.href !== window.location.href) history.replaceState(history.state, '', url);
+	if (url.href === window.location.href) return;
+	if (push) history.pushState(null, '', url);
+	else history.replaceState(history.state, '', url);
 };
