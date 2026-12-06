@@ -98,6 +98,8 @@ export class AyTicketList extends LitElement {
 			.main {
 				flex: 1;
 				min-width: 0;
+				/* Past this the eye loses the row: title and Last change drift a screen apart on ultra-wide monitors. */
+				max-width: var(--ay-list-max-width, 1680px);
 				display: flex;
 				flex-direction: column;
 				min-height: 0;

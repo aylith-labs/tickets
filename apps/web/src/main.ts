@@ -1,7 +1,7 @@
 import { type AyMenu, type ProjectMeta, TicketsClient, type TicketsMeta } from '@aylith/tickets-ui';
 import { el, glyph } from './dom';
 import { attachPopover } from './popover';
-import { projectHref, projectKey, resolveProjectRoute } from './project-route';
+import { type ProjectRoute, projectHref, projectKey, resolveProjectRoute } from './project-route';
 import { missingLabel, openCounts, renderRail, scopeItems } from './rail';
 import { mountShell } from './shell-host';
 import { createThemeButton } from './theme';
@@ -54,7 +54,12 @@ const pageAbout = (meta: TicketsMeta | null): Node =>
 		: details('Where these tickets come from', [['Daemon', "Didn't answer at /api"]]);
 
 /** The list's `lead` slot: the scope name (a picker below 1,100 px) and its About button. */
-function buildLead(scope: Scope, meta: TicketsMeta | null, about: (() => Node) | undefined) {
+function buildLead(
+	scope: Scope,
+	meta: TicketsMeta | null,
+	about: (() => Node) | undefined,
+	navigate: (href: string) => void,
+) {
 	const lead = el('div', { slot: 'lead', class: 'lead-in' });
 	const picker = el(
 		'button',
@@ -72,7 +77,7 @@ function buildLead(scope: Scope, meta: TicketsMeta | null, about: (() => Node) |
 	picker.addEventListener('click', () => void menu.show(picker));
 	menu.addEventListener('ay-pick', (event) => {
 		const href = (event as CustomEvent<{ value: string }>).detail.value;
-		if (href !== location.pathname) location.assign(href);
+		if (href !== location.pathname) navigate(href);
 	});
 	lead.append(picker, el('h1', {}, scope.title));
 	if (about) {
@@ -106,11 +111,24 @@ function renderLinkProblem(
 	);
 }
 
+/** The scope a project route shows: its title, rail key and project. */
+const scopeFor = (route: ProjectRoute): Scope =>
+	route.kind === 'project'
+		? { title: route.project.name, active: projectKey(route.project), project: route.project }
+		: route.kind === 'all'
+			? { title: 'All projects', active: '' }
+			: { title: route.key === undefined ? 'Broken link' : route.key, active: undefined };
+
+/** A plain left click with no modifier: the page may handle it in place; anything else is the browser's. */
+const isPlainClick = (event: MouseEvent): boolean =>
+	!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
 const main = async (): Promise<void> => {
 	const theme = createThemeButton();
 	const client = new TicketsClient(API_BASE);
 	const meta = await client.meta().catch(() => null);
-	const route = resolveProjectRoute(location.pathname, meta?.projects ?? []);
+	const projects = meta?.projects ?? [];
+	let route = resolveProjectRoute(location.pathname, projects);
 	const ticketRoute = readTicketRoute(location.search);
 	const app = document.querySelector<HTMLElement>('#app');
 	const railList = document.querySelector<HTMLElement>('#project-list');
@@ -120,26 +138,55 @@ const main = async (): Promise<void> => {
 		history.replaceState(null, '', `${projectHref(route.project)}${location.search}${location.hash}`);
 	}
 	const malformed = route.kind === 'error' && route.key === undefined;
-	const scope: Scope =
-		route.kind === 'project'
-			? { title: route.project.name, active: projectKey(route.project), project: route.project }
-			: route.kind === 'all'
-				? { title: 'All projects', active: '' }
-				: { title: malformed ? 'Broken link' : (route.key ?? 'Project'), active: undefined };
-	document.title = route.kind === 'all' ? 'tickets' : `${scope.title} – tickets`;
-	const about =
-		route.kind === 'project'
-			? () => projectAbout(route.project)
-			: route.kind === 'all'
+	let list: HTMLElement | undefined;
+	let scope = scopeFor(route);
+	let counts: Map<string, number> | undefined;
+
+	// Switching project swaps the scope in place: the page, its rail, fonts and the list's live stream stay loaded.
+	const navigate = (href: string, push = true): void => {
+		const url = new URL(href, location.origin);
+		const next = resolveProjectRoute(url.pathname, projects);
+		if (!list || url.origin !== location.origin || next.kind === 'error') {
+			location.assign(url.href);
+			return;
+		}
+		const params = new URLSearchParams(location.search);
+		params.delete('ticket');
+		const search = params.size ? `?${params}` : '';
+		if (push) history.pushState(null, '', `${url.pathname}${search}`);
+		route = next;
+		scope = scopeFor(route);
+		const fresh = buildLead(scope, meta, aboutFor(route), navigate);
+		head.lead.replaceWith(fresh.lead);
+		head = fresh;
+		document.title = titleFor(route, scope);
+		list.removeAttribute('ticket-id');
+		if (route.kind === 'project') list.setAttribute('project', projectKey(route.project));
+		else list.removeAttribute('project');
+		paintCounts();
+	};
+	const aboutFor = (shown: ProjectRoute) =>
+		shown.kind === 'project'
+			? () => projectAbout(shown.project)
+			: shown.kind === 'all'
 				? () => pageAbout(meta)
 				: undefined;
-	const head = buildLead(scope, meta, about);
-	let counts: Map<string, number> | undefined;
+	const titleFor = (shown: ProjectRoute, named: Scope) =>
+		shown.kind === 'all' ? 'tickets' : `${named.title} – tickets`;
+	document.title = titleFor(route, scope);
+	let head = buildLead(scope, meta, aboutFor(route), navigate);
 	const paintCounts = () => {
 		renderRail(railList, meta, counts, scope.active);
 		if (counts) head.setCounts(counts);
 	};
 	paintCounts();
+	railList.addEventListener('click', (event) => {
+		const link = (event.target as Element | null)?.closest<HTMLAnchorElement>('a.prow');
+		if (!link || !isPlainClick(event)) return;
+		event.preventDefault();
+		if (link.getAttribute('aria-current') !== 'page') navigate(link.href);
+	});
+	addEventListener('popstate', () => navigate(location.href, false));
 	if (meta) {
 		let pending: ReturnType<typeof setTimeout> | undefined;
 		const refreshCounts = async () => {
@@ -181,23 +228,24 @@ const main = async (): Promise<void> => {
 			action: route.kind === 'project' ? `Open ${route.project.name}` : 'Show all projects',
 		});
 	} else {
-		const list = document.createElement('ay-ticket-list');
-		list.setAttribute('api-base', API_BASE);
-		list.setAttribute('url-state', '');
+		const created = document.createElement('ay-ticket-list');
+		created.setAttribute('api-base', API_BASE);
+		created.setAttribute('url-state', '');
 		const project = route.kind === 'project' ? projectKey(route.project) : route.kind === 'error' ? route.key : '';
-		if (project) list.setAttribute('project', project);
-		if (ticketRoute.id) list.setAttribute('ticket-id', ticketRoute.id);
+		if (project) created.setAttribute('project', project);
+		if (ticketRoute.id) created.setAttribute('ticket-id', ticketRoute.id);
 		const rail = document.querySelector<HTMLElement>('.rail');
-		const syncPane = () => list.setAttribute('wide-at', String(PANE_FROM - (rail?.offsetWidth ?? 0)));
+		const syncPane = () => created.setAttribute('wide-at', String(PANE_FROM - (rail?.offsetWidth ?? 0)));
 		syncPane();
 		matchMedia(`(min-width: ${PANE_FROM}px)`).addEventListener('change', syncPane);
-		list.addEventListener('ay-scope-request', (event) => {
+		created.addEventListener('ay-scope-request', (event) => {
 			event.preventDefault();
 			const key = (event as CustomEvent<{ project: string }>).detail.project;
-			location.assign(key ? `/${encodeURIComponent(key)}` : '/');
+			navigate(key ? `/${encodeURIComponent(key)}` : '/');
 		});
-		list.append(head.lead, theme.button);
-		app.replaceChildren(list);
+		created.append(head.lead, theme.button);
+		app.replaceChildren(created);
+		list = created;
 	}
 	void mountShell(meta, route.kind === 'project' ? route.project.name : 'All projects', theme.restore);
 };
