@@ -37,6 +37,16 @@ describe('composePrompt', () => {
 		expect(prompt).not.toContain('$REPO');
 	});
 
+	test('asks the agent to mark the ticket in progress instead of claiming it already is', () => {
+		const prompt = composePrompt(
+			ticket,
+			{ name: 'demo', repoPath: '/tmp/demo' },
+			{ apiBase: 'http://localhost:1234/api' },
+		);
+		expect(prompt).not.toContain('already in_progress');
+		expect(prompt).toContain(`-d '{"status":"in_progress"}'`);
+	});
+
 	test('supports custom templates', () => {
 		const prompt = composePrompt(
 			ticket,

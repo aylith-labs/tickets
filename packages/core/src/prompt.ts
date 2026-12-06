@@ -19,7 +19,8 @@ $TICKET_DESCRIPTION
 # Working agreement
 
 - Work inside $REPO.
-- The ticket is tracked at $TICKET_API (no auth). It is already in_progress.
+- The ticket is tracked at $TICKET_API (no auth). When you start, mark it in_progress (a no-op if it already is):
+  curl -sS -X PATCH "$TICKET_API" -H "content-type: application/json" -d '{"status":"in_progress"}'
 - Before changing code, capture BEFORE evidence of the current behavior (screenshot or screen recording). After verifying your fix, capture AFTER evidence.
 - Upload each piece of evidence:
   curl -sS -F "file=@/path/to/capture.png" -F "kind=before" "$TICKET_API/attachments"
