@@ -55,8 +55,10 @@ export const relativeTime = (iso: string, now = Date.now()): string => {
 };
 
 /** Shared by the list's column header and every row, so both grids line up. */
-export const rowColumns = (showStatus: boolean): string =>
-	showStatus ? '52px minmax(0, 1fr) 108px 100px 78px 92px 72px' : '52px minmax(0, 1fr) 100px 78px 92px 72px';
+export const rowColumns = (showStatus: boolean, showMedia = true): string =>
+	['52px minmax(0, 1fr)', showStatus ? '108px' : '', '100px', showMedia ? '78px' : '', '92px 72px']
+		.filter(Boolean)
+		.join(' ');
 
 export const LAST_TERMINAL_KEY = 'ay-tickets:last-terminal';
 
@@ -98,7 +100,7 @@ export type NotifyDetail = { message: string; action?: { label: string; run: () 
 export const noUndoReason = (meta: TicketsMeta | undefined, projectKey: string): string => {
 	const project = meta?.projects.find((entry) => (entry.id ?? entry.name) === projectKey);
 	return project?.location.kind === 'folder'
-		? "Folder stores keep no history, so it can't be undone."
+		? "This project doesn't keep earlier versions, so the rewrite can't be undone."
 		: "Its history couldn't be read, so Undo isn't offered.";
 };
 
@@ -361,6 +363,8 @@ export class AyTicketCard extends LitElement {
 	@property({ type: Boolean }) hideProject = false;
 	/** Show the status column (the list isn't grouped by status). */
 	@property({ type: Boolean }) showStatus = false;
+	/** The Media column, off when no ticket in the list has any. */
+	@property({ type: Boolean }) showMedia = true;
 	/** Narrow list: two-line row. */
 	@property({ type: Boolean }) compact = false;
 	@property({ type: Boolean }) selected = false;
@@ -666,7 +670,7 @@ export class AyTicketCard extends LitElement {
 			: html`
 				${this.showStatus ? html`<span class="st">${status}</span>` : nothing}
 				<span class="pj ${this.hideProject ? 'off' : ''}">${ticket.project}</span>
-				<span class="md">${media ? html`${icon('image')}${media} media` : nothing}</span>
+				${this.showMedia ? html`<span class="md">${media ? html`${icon('image')}${media} media` : nothing}</span>` : nothing}
 				<span class="ch" data-tip=${changedTitle}>${changedLabel}</span>
 			`;
 		const metaLine = this.compact
@@ -681,7 +685,7 @@ export class AyTicketCard extends LitElement {
 		return html`
 			<div
 				class="row ${this.compact ? 'compact' : ''} ${ticket.archived ? 'archived' : ''}"
-				style=${this.compact ? '' : `grid-template-columns: ${rowColumns(this.showStatus)}`}
+				style=${this.compact ? '' : `grid-template-columns: ${rowColumns(this.showStatus, this.showMedia)}`}
 				tabindex="0"
 				aria-current=${this.selected ? 'true' : 'false'}
 				@click=${() => this.open()}

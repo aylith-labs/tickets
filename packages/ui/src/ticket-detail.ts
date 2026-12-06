@@ -1266,10 +1266,10 @@ export class AyTicketDetail extends LitElement {
 		const noProvider = (this.meta?.enrichProviders.length ?? 1) === 0;
 		const reasons = [
 			unavailable
-				? `The ${this.ticket.project} store is unavailable (${this.project?.unavailable}). Launch, Copy prompt and Improve with AI need it.`
+				? `Can't find the ${this.ticket.project} folder (${this.project?.unavailable}), so Launch, Copy prompt and Improve with AI are off.`
 				: '',
-			!unavailable && this.terminals.length === 0 && this.meta ? 'No terminal is configured, so Launch is off.' : '',
-			!unavailable && noProvider ? 'No AI provider is configured, so Improve with AI is off.' : '',
+			!unavailable && this.terminals.length === 0 && this.meta ? 'No terminal is set up, so Launch is off.' : '',
+			!unavailable && noProvider ? 'No AI service is set up, so Improve with AI is off.' : '',
 		].filter(Boolean);
 		return html`${reasons.length ? html`<p class="why">${reasons.join(' ')}</p>` : nothing}<div class="dact">
 			<span class="split">
@@ -1416,12 +1416,6 @@ export class AyTicketDetail extends LitElement {
 				<dd>${absoluteTime(ticket.created)}, ${relativeTime(ticket.created)}</dd>
 				<dt>Last change</dt>
 				<dd>${absoluteTime(changedAt)}, ${relativeTime(changedAt)}</dd>
-				${
-					ticket.status === 'in_progress'
-						? html`<dt>Agent</dt>
-							<dd>Launched</dd>`
-						: nothing
-				}
 				${
 					source.state === 'linked'
 						? html`<dt>Source incident</dt>

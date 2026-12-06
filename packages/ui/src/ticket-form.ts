@@ -241,7 +241,7 @@ export class AyTicketForm extends LitElement {
 			value: projectId(project),
 			label: this.projectLabel(project),
 			count: project.unavailable ? undefined : (this.counts.get(projectId(project)) ?? 0),
-			warn: project.unavailable ? `Store missing: ${project.unavailable}` : undefined,
+			warn: project.unavailable ? `Can't find this project's folder (${project.unavailable})` : undefined,
 			disabled: Boolean(project.unavailable),
 			checked: projectId(project) === this.chosen,
 		}));

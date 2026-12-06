@@ -14,7 +14,8 @@ export function openCounts(tickets: Pick<TicketWithProject, 'status' | 'archived
 	return counts;
 }
 
-export const missingLabel = (project: ProjectMeta): string => `Store missing: ${project.unavailable}`;
+export const missingLabel = (project: ProjectMeta): string =>
+	`Can't find this project's folder (${project.unavailable})`;
 
 const row = (href: string, name: string, current: boolean, end: Node, label: string): HTMLLIElement => {
 	const link = el(
@@ -39,7 +40,12 @@ export function renderRail(
 		return;
 	}
 	const count = (key: string) => (counts ? String(counts.get(key) ?? 0) : '');
-	const countNode = (key: string) => el('span', { class: 'ct', 'aria-hidden': 'true' }, count(key));
+	const countNode = (key: string) =>
+		el(
+			'span',
+			{ class: 'ct', 'aria-hidden': 'true', 'data-tip': counts ? `${count(key)} open tickets` : '' },
+			count(key),
+		);
 	const label = (name: string, key: string) => (counts ? `${name}, ${count(key)} open` : name);
 	const rows = [row('/', 'All projects', active === '', countNode(''), label('All projects', ''))];
 	for (const project of meta.projects) {

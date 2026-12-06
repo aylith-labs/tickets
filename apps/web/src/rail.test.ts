@@ -32,12 +32,12 @@ test('open counts skip done and archived, keyed by project id, with the all-proj
 	expect(openCounts([]).get('')).toBe(0);
 });
 
-test('picker rows: All projects first, zero counts shown, a missing store gets a warning instead of a count', () => {
+test('picker rows: All projects first, zero counts shown, a missing folder gets a warning instead of a count', () => {
 	const items = scopeItems(meta, openCounts([ticket('a', 'todo')]), 'a');
 	expect(items.map((item) => item.value)).toEqual(['/', '/a', '/b', '/gone']);
 	expect(items[1]).toMatchObject({ count: 1, checked: true });
 	expect(items[2]).toMatchObject({ count: 0, checked: false });
-	expect(items[3]).toMatchObject({ count: undefined, warn: 'Store missing: repository moved' });
+	expect(items[3]).toMatchObject({ count: undefined, warn: "Can't find this project's folder (repository moved)" });
 	expect(scopeItems(meta, undefined, '')[0]).toMatchObject({ count: undefined, checked: true });
 });
 

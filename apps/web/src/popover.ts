@@ -17,6 +17,8 @@ export function placeBeside(trigger: HTMLElement, pop: HTMLElement): void {
 
 /** Hover/focus popover on a button (tap toggles on touch), placed before it shows; content rebuilt per open. */
 export function attachPopover(trigger: HTMLElement, content: () => Node): { refresh: () => void; dispose: () => void } {
+	// The hover card is this trigger's tooltip; the shared tooltip stays off it.
+	trigger.setAttribute('data-tip-off', '');
 	const id = `pop-${++sequence}`;
 	let pop: HTMLElement | undefined;
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;

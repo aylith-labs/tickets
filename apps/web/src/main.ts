@@ -27,18 +27,15 @@ const code = (text: string) => el('code', {}, text);
 const projectAbout = (project: ProjectMeta): Node => {
 	const { location } = project;
 	const git = location.kind === 'git';
-	return details(`${project.name} store`, [
-		['Kept in', location.scope === 'central' ? 'Central store' : 'The repo itself'],
-		['Format', git ? 'Git branch' : 'Folder'],
-		['Branch', location.branch ? code(location.branch) : undefined],
-		['Folder', code(location.dataDir)],
+	return details(`Where ${project.name} tickets are saved`, [
+		['Saved in', location.scope === 'central' ? 'The shared tickets folder' : "The project's own folder"],
+		['Keeps history', git ? 'Yes, every change can be undone' : 'No, only the latest version is kept'],
 		[
-			'Push',
-			git ? `${location.pushEnabled ? 'On' : 'Off'}${location.remote ? ` to ${location.remote}` : ''}` : undefined,
+			'Sync to remote',
+			git ? `${location.pushEnabled ? 'On' : 'Off'}${location.remote ? `, to ${location.remote}` : ''}` : undefined,
 		],
-		['Repo', code(project.repoPath)],
-		['Project ID', code(project.id ?? 'none')],
-		['Problem', project.unavailable],
+		['Folder', code(location.dataDir)],
+		['Problem', project.unavailable ? `Can't find this folder (${project.unavailable})` : undefined],
 	]);
 };
 
@@ -46,12 +43,11 @@ const projectAbout = (project: ProjectMeta): Node => {
 const pageAbout = (meta: TicketsMeta | null): Node =>
 	meta
 		? details('Where these tickets come from', [
-				['Tickets service', code(meta.apiBase)],
-				['Shared ticket folder', code(meta.storeRoots.store)],
-				['Per-repo ticket folders', code(meta.storeRoots.worktrees)],
+				['Shared tickets folder', code(meta.storeRoots.store)],
+				['Project ticket copies', code(meta.storeRoots.worktrees)],
 				['Updates', 'Live: the list changes as soon as any ticket does'],
 			])
-		: details('Where these tickets come from', [['Tickets service', "Didn't answer at /api"]]);
+		: details('Where these tickets come from', [['Tickets service', "Didn't answer"]]);
 
 /** The list's `lead` slot: the scope name (a picker below 1,100 px) and its About button. */
 function buildLead(
@@ -81,7 +77,7 @@ function buildLead(
 	});
 	lead.append(picker, el('h1', {}, scope.title));
 	if (about) {
-		const label = scope.project ? `About the ${scope.project.name} store` : 'About this page';
+		const label = scope.project ? `About ${scope.project.name}` : 'About this page';
 		const info = el('button', { type: 'button', class: 'info', 'aria-label': label }, glyph('info'));
 		attachPopover(info, about);
 		lead.append(info);
@@ -203,7 +199,7 @@ const main = async (): Promise<void> => {
 			clearTimeout(pending);
 			pending = setTimeout(() => void refreshCounts(), 300);
 		};
-		for (const name of ['ay-created', 'ay-changed', 'ay-notify']) app.addEventListener(name, soon);
+		for (const name of ['ay-created', 'ay-changed', 'ay-notify', 'ay-refreshed']) app.addEventListener(name, soon);
 		document.addEventListener('visibilitychange', () => {
 			if (document.visibilityState === 'visible') soon();
 		});

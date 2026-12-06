@@ -41,9 +41,14 @@ const SORT_LABELS: Record<ViewState['sort'], string> = {
 const WIDE_BREAKPOINT = 1100;
 const NARROW_LIST = 720;
 const TINY_LIST = 560;
+const COUNT_IN_TOOLBAR_FROM = 1040;
 const DEFAULT_DETAIL_WIDTH = 520;
+/** Unresized, the pane takes this share of a wide screen, up to MAX_AUTO_DETAIL_WIDTH. */
+const AUTO_DETAIL_SHARE = 0.3;
+const MAX_AUTO_DETAIL_WIDTH = 760;
 const MIN_DETAIL_WIDTH = 360;
 const MIN_LIST_WIDTH = 420;
+const BOARD_COLUMN_MIN = 200;
 const COLLAPSED_KEY = 'ay-tickets:collapsed';
 const DETAIL_WIDTH_KEY = 'ay-tickets:detail-width';
 
@@ -91,6 +96,8 @@ export class AyTicketList extends LitElement {
 
 			.tk {
 				display: flex;
+				/* Past the list's width cap the list and its pane sit together in the middle of the screen. */
+				justify-content: center;
 				height: 100%;
 				min-height: 0;
 				background: var(--_bg);
@@ -1020,7 +1027,8 @@ export class AyTicketList extends LitElement {
 	@state() private hasRead = false;
 	@state() private formOpen = false;
 	@state() private dragStatus = '';
-	@state() private detailWidth = Number(localStorage.getItem(DETAIL_WIDTH_KEY)) || DEFAULT_DETAIL_WIDTH;
+	/** The width the reader dragged to; 0 until they do, so the pane sizes itself to the screen. */
+	@state() private detailWidth = Number(localStorage.getItem(DETAIL_WIDTH_KEY)) || 0;
 	@state() private splitting = false;
 	@state() private hostWidth = 0;
 	@state() private viewportWidth = window.innerWidth;
@@ -1093,8 +1101,17 @@ export class AyTicketList extends LitElement {
 	}
 
 	/** A host that sets `wide-at` docks by its own width; any other embedder docks by the viewport and widens on `split`. */
+	/** The list shows a Media column only when some ticket in view has media. */
+	private get showMedia(): boolean {
+		return this.visible.some((ticket) => ticket.attachments.length > 0);
+	}
+
 	private get wide(): boolean {
-		return this.hasAttribute('wide-at') ? this.hostWidth >= this.wideAt : this.viewportWidth >= WIDE_BREAKPOINT;
+		const roomy = this.hasAttribute('wide-at') ? this.hostWidth >= this.wideAt : this.viewportWidth >= WIDE_BREAKPOINT;
+		if (!roomy || this.view.view !== 'board') return roomy;
+		// A docked pane must leave every board column its minimum width; otherwise the details open as a drawer.
+		const columns = this.statuses.length;
+		return this.hostWidth - this.paneWidth >= columns * BOARD_COLUMN_MIN + (columns - 1) * 10 + 36;
 	}
 
 	private get phone(): boolean {
@@ -1270,6 +1287,8 @@ export class AyTicketList extends LitElement {
 			this.hasRead = true;
 			this.loadError = '';
 			this.lastLoaded = new Date();
+			// Hosts that show counts outside the list (a projects rail) refresh them from this.
+			this.dispatchEvent(new CustomEvent('ay-refreshed', { bubbles: true, composed: true }));
 			if (this.selected) {
 				const key = ticketProjectKey(this.selected);
 				const id = this.selected.id;
@@ -1529,6 +1548,11 @@ export class AyTicketList extends LitElement {
 		return Math.min(max, Math.max(MIN_DETAIL_WIDTH, Math.round(width)));
 	}
 
+	private get paneWidth(): number {
+		const auto = Math.min(MAX_AUTO_DETAIL_WIDTH, Math.max(DEFAULT_DETAIL_WIDTH, this.hostWidth * AUTO_DETAIL_SHARE));
+		return this.clampWidth(this.detailWidth || auto);
+	}
+
 	private setDetailWidth(width: number): void {
 		this.detailWidth = this.clampWidth(width);
 		writeStorage(DETAIL_WIDTH_KEY, String(this.detailWidth));
@@ -1544,7 +1568,7 @@ export class AyTicketList extends LitElement {
 		}
 		this.splitting = true;
 		const startX = event.clientX;
-		const startWidth = this.detailWidth;
+		const startWidth = this.paneWidth;
 		const onMove = (moveEvent: PointerEvent) => {
 			this.detailWidth = this.clampWidth(startWidth + (startX - moveEvent.clientX));
 		};
@@ -1563,7 +1587,7 @@ export class AyTicketList extends LitElement {
 	private onSplitterKey(event: KeyboardEvent): void {
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		event.preventDefault();
-		this.setDetailWidth(this.detailWidth + (event.key === 'ArrowLeft' ? 24 : -24));
+		this.setDetailWidth(this.paneWidth + (event.key === 'ArrowLeft' ? 24 : -24));
 	}
 
 	// ---------- board drag ----------
@@ -1740,8 +1764,9 @@ export class AyTicketList extends LitElement {
 	}
 
 	/** On phones the toolbar has no room for the count, so the list's own header carries it. */
+	/** Below this list width the toolbar has no room left for the count, which would wrap onto a line of its own. */
 	private get countInListHead(): boolean {
-		return this.phone && this.view.view === 'list';
+		return this.view.view === 'list' && (this.phone || (this.mainWidth > 0 && this.mainWidth < COUNT_IN_TOOLBAR_FROM));
 	}
 
 	private renderCount() {
@@ -1800,6 +1825,7 @@ export class AyTicketList extends LitElement {
 			.now=${this.now}
 			?hideProject=${Boolean(this.project) || (!board && this.view.group === 'project')}
 			?showStatus=${!board && this.view.group !== 'status'}
+			?showMedia=${this.showMedia}
 			?compact=${!board && this.narrow}
 			?selected=${key === selectedKey}
 			?board=${board}
@@ -1836,13 +1862,14 @@ export class AyTicketList extends LitElement {
 		const head = this.renderListHead(groups);
 		if (!visible.length) return html`${head}<div class="scroll">${this.renderEmpty()}</div>`;
 		const showStatus = this.view.group !== 'status';
+		const showMedia = this.showMedia;
 		const hideProject = Boolean(this.project) || this.view.group === 'project';
 		return html`
 			${head}
 			<div class="scroll">
-				<div class="colh" aria-hidden="true" style="grid-template-columns: ${rowColumns(showStatus)}">
+				<div class="colh" aria-hidden="true" style="grid-template-columns: ${rowColumns(showStatus, showMedia)}">
 					<span>ID</span><span>Title</span>${showStatus ? html`<span>Status</span>` : nothing}
-					<span>${hideProject ? '' : 'Project'}</span><span>Media</span><span class="r">Last change</span><span></span>
+					<span>${hideProject ? '' : 'Project'}</span>${showMedia ? html`<span>Media</span>` : nothing}<span class="r">Last change</span><span></span>
 				</div>
 				${groups.map((group) => {
 					const open = !this.collapsed[group.key];
@@ -1851,7 +1878,7 @@ export class AyTicketList extends LitElement {
 							<span class="chev">${icon('chev')}</span>
 							${this.view.group === 'status' ? html`<span class="sdot" style="--_s: ${statusColor(group.key)}"></span>` : nothing}
 							${group.label} <span class="c">${group.tickets.length}</span>
-							${this.view.group === 'status' && group.key === 'in_progress' ? html`<span class="hint">Resume these first</span>` : nothing}
+							${this.view.group === 'status' && group.key === 'in_progress' ? html`<span class="hint">Started, not finished</span>` : nothing}
 						</button>
 						${open ? html`<div class="rows" role="list" aria-label=${group.label}>${repeat(this.sorted(group.tickets), cardKey, (ticket) => this.renderCard(ticket, false))}</div>` : nothing}
 					</section>`;
@@ -1865,7 +1892,7 @@ export class AyTicketList extends LitElement {
 		const statuses = this.statuses;
 		const columns = this.phone
 			? `repeat(${statuses.length}, minmax(240px, 82%))`
-			: `repeat(${statuses.length}, minmax(200px, 1fr))`;
+			: `repeat(${statuses.length}, minmax(${BOARD_COLUMN_MIN}px, 1fr))`;
 		return html`<div class="board" style="grid-template-columns: ${columns}">
 			${statuses.map((status) => {
 				const inColumn = this.sorted(visible.filter((ticket) => ticket.status === status));
@@ -1919,15 +1946,13 @@ export class AyTicketList extends LitElement {
 					tickets show again once the folder is back.
 				</p>
 				<dl class="kv">
-					<dt>Expected at</dt>
+					<dt>It was at</dt>
 					<dd><code>${project.location.dataDir}</code></dd>
-					<dt>Repo</dt>
-					<dd><code>${project.repoPath}</code></dd>
 				</dl>
-				<p>If you moved the folder, tell the tickets app its new place by running this in a terminal:</p>
+				<p>If you moved it, run this in a terminal, with the folder's new location in place of NEW-FOLDER:</p>
 				<div class="cmd">
-					<code>tickets adopt &lt;store-path&gt;</code>
-					<button class="btn sm" @click=${() => this.copyText('tickets adopt <store-path>', 'Command copied.')}>
+					<code>tickets adopt NEW-FOLDER</code>
+					<button class="btn sm" @click=${() => this.copyText('tickets adopt NEW-FOLDER', 'Command copied.')}>
 						${icon('copy')}Copy
 					</button>
 				</div>
@@ -2053,7 +2078,7 @@ export class AyTicketList extends LitElement {
 		const name = this.scopedProject?.name ?? 'this project';
 		return html`<div class="empty">
 			<h3>Ticket #${miss.id} isn't in ${name}</h3>
-			<p>It may have been deleted, or the link came from another machine's store.</p>
+			<p>It may have been deleted, or the link was made on another computer.</p>
 			<div class="acts"><button class="btn sm" @click=${close}>Back to ${name}</button></div>
 		</div>`;
 	}
@@ -2071,13 +2096,16 @@ export class AyTicketList extends LitElement {
 						tabindex="0"
 						aria-orientation="vertical"
 						aria-label="Resize the details pane"
-						aria-valuenow=${this.detailWidth}
+						aria-valuenow=${this.paneWidth}
 						aria-valuemin=${MIN_DETAIL_WIDTH}
 						@pointerdown=${this.onSplitterDown}
 						@keydown=${this.onSplitterKey}
-						@dblclick=${() => this.setDetailWidth(DEFAULT_DETAIL_WIDTH)}
+						@dblclick=${() => {
+							this.detailWidth = 0;
+							writeStorage(DETAIL_WIDTH_KEY, '');
+						}}
 					></div>
-					<aside class="pane" aria-label="Ticket details" style="width: ${this.clampWidth(this.detailWidth)}px">${content}</aside>`,
+					<aside class="pane" aria-label="Ticket details" style="width: ${this.paneWidth}px">${content}</aside>`,
 				overlay: nothing,
 			};
 		}
@@ -2120,7 +2148,7 @@ export class AyTicketList extends LitElement {
 									<span class="end"
 										>${
 											project.unavailable
-												? html`<span class="warn" role="img" aria-label="Store missing">${icon('alert')}</span>`
+												? html`<span class="warn" role="img" aria-label="Can't find this project's folder">${icon('alert')}</span>`
 												: nothing
 										}${check(on)}</span
 									>

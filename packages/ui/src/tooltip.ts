@@ -11,6 +11,7 @@ let tip: HTMLDivElement | undefined;
 let current: Element | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let hiddenAt = 0;
+let tabbing = false;
 
 const STYLE = `
 .ay-tooltip {
@@ -46,6 +47,7 @@ const iconOnly = (node: Element): boolean =>
 function tipTarget(event: Event): Element | undefined {
 	for (const node of event.composedPath()) {
 		if (!(node instanceof Element)) continue;
+		if (node.hasAttribute('data-tip-off')) return undefined;
 		if (node.hasAttribute('data-tip') || iconOnly(node)) return node;
 		if (node === document.body) return undefined;
 	}
@@ -132,17 +134,27 @@ export function installTooltips(): void {
 	document.addEventListener(
 		'focusin',
 		(event) => {
+			// Only focus the reader moved with Tab; a dialog or menu placing focus is not a request for a tip.
+			if (!tabbing) return;
 			const target = tipTarget(event);
-			if (target?.matches(':focus-visible')) arm(target);
+			if (target) arm(target);
 		},
 		true,
 	);
 	document.addEventListener('focusout', hide, true);
-	document.addEventListener('pointerdown', hide, true);
+	document.addEventListener(
+		'pointerdown',
+		() => {
+			tabbing = false;
+			hide();
+		},
+		true,
+	);
 	document.addEventListener('scroll', hide, true);
 	document.addEventListener(
 		'keydown',
 		(event) => {
+			tabbing = event.key === 'Tab';
 			if (event.key === 'Escape' && current) hide();
 		},
 		true,
