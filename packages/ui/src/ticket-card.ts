@@ -3,6 +3,7 @@ import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { TicketsClient, TicketsMeta, TicketWithProject } from './client';
 import { icon } from './icons';
+import './tooltip';
 import type { AyMenu, MenuItem } from './menu';
 import { tokens } from './theme';
 import { ticketProjectKey } from './ticket-selection';
@@ -420,7 +421,7 @@ export class AyTicketCard extends LitElement {
 		if (this.launching) return;
 		this.launching = true;
 		await this.guard(async () => {
-			if (!terminal) throw new Error('No terminal is configured on this daemon.');
+			if (!terminal) throw new Error('No terminal is set up for the tickets service.');
 			rememberTerminal(terminal.id);
 			const was = this.ticket.status;
 			await this.client.launch(this.projectKey, this.ticket.id, terminal.id);
@@ -529,7 +530,7 @@ export class AyTicketCard extends LitElement {
 			(status) => status !== this.ticket.status && known.includes(status),
 		);
 		const items: MenuItem[] = [
-			{ value: 'open', label: 'Open details' },
+			...(this.selected ? [] : [{ value: 'open', label: 'Open details' }]),
 			{ value: 'launch', label: last ? `Launch in ${last.label}` : 'Launch', disabled: !last || this.unavailable },
 			...others.map((terminal) => ({
 				value: `term:${terminal.id}`,
@@ -602,16 +603,6 @@ export class AyTicketCard extends LitElement {
 		}
 	}
 
-	/** The full title as a hover only when the row cuts it. */
-	private onTitleHover(event: Event): void {
-		const host = event.currentTarget as HTMLElement;
-		const text = host.querySelector<HTMLElement>('.t');
-		if (!text) return;
-		const cut = text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1;
-		if (cut) host.title = this.ticket.title;
-		else host.removeAttribute('title');
-	}
-
 	private renderMenu() {
 		if (!this.menuWanted) return nothing;
 		return html`<ay-menu
@@ -676,14 +667,14 @@ export class AyTicketCard extends LitElement {
 				${this.showStatus ? html`<span class="st">${status}</span>` : nothing}
 				<span class="pj ${this.hideProject ? 'off' : ''}">${ticket.project}</span>
 				<span class="md">${media ? html`${icon('image')}${media} media` : nothing}</span>
-				<span class="ch" title=${changedTitle}>${changedLabel}</span>
+				<span class="ch" data-tip=${changedTitle}>${changedLabel}</span>
 			`;
 		const metaLine = this.compact
 			? html`<span class="meta">
 				<span class="num">#${ticket.id}</span>
 				${this.showStatus ? html`<span>${statusName(ticket.status)}</span>` : nothing}
 				${this.hideProject ? nothing : html`<span>${ticket.project}</span>`}
-				<span title=${changedTitle}>${changedLabel}</span>
+				<span data-tip=${changedTitle}>${changedLabel}</span>
 				${media ? html`<span>${media} media</span>` : nothing}
 			</span>`
 			: nothing;
@@ -697,7 +688,7 @@ export class AyTicketCard extends LitElement {
 				@keydown=${this.onKey}
 			>
 				${this.compact ? nothing : html`<span class="id">#${ticket.id}</span>`}
-				<span class="tt" @mouseenter=${this.onTitleHover}>
+				<span class="tt" data-tip=${ticket.title} data-tip-when="cut">
 					<span class="t">${ticket.title}</span>
 					${ticket.archived ? html`<span class="tag">Archived</span>` : nothing}
 				</span>
@@ -706,7 +697,6 @@ export class AyTicketCard extends LitElement {
 					<button
 						class="btn sm icon ghost"
 						aria-label=${launchLabel}
-						title=${launchLabel}
 						?disabled=${!last || this.unavailable || ticket.archived || this.launching}
 						@click=${(event: Event) => {
 							event.stopPropagation();

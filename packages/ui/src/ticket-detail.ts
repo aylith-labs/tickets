@@ -3,6 +3,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ProjectMeta, TicketsClient, TicketsMeta, TicketWithProject } from './client';
 import { icon } from './icons';
+import './tooltip';
 import { incidentSource } from './incident-source';
 import { type Block, type Inline, parseMarkdown, safeMediaUrl } from './markdown';
 import type { AyMenu, MenuItem } from './menu';
@@ -1107,10 +1108,11 @@ export class AyTicketDetail extends LitElement {
 	private get mediaUploadReason(): string {
 		const capability = this.meta?.capabilities?.mediaUpload;
 		if (capability?.available === false) {
-			if (capability.reason === 'local-mode') return 'Media uploads are unavailable in local mode.';
-			if (capability.reason === 'not-configured') return 'Media uploads are not configured.';
+			if (capability.reason === 'local-mode')
+				return 'Adding pictures and videos is off while the tickets app runs only on this computer.';
+			if (capability.reason === 'not-configured') return "Adding pictures and videos isn't set up yet.";
 		}
-		return 'Media upload availability is unknown.';
+		return "Couldn't tell whether adding pictures and videos works here.";
 	}
 
 	private chooseMedia(kind: 'before' | 'after'): void {
@@ -1165,7 +1167,6 @@ export class AyTicketDetail extends LitElement {
 			ticket.archived
 				? { value: 'unarchive', label: 'Unarchive' }
 				: { value: 'archive', label: 'Archive', danger: true },
-			{ value: 'delete', label: 'Delete (needs backend)', disabled: true, separator: true },
 		];
 		return html`<div class="dh">
 			<button class="btn icon ghost back" aria-label="Back to the list" @click=${this.close}>${icon('chevLeft')}</button>
@@ -1361,7 +1362,7 @@ export class AyTicketDetail extends LitElement {
 		}
 		if (this.folderRewritten) {
 			return html`<div class="banner ok">
-				${icon('sparkle')}<span class="msg">AI rewrote the title and description. This folder store keeps no history, so it cannot be undone.</span>
+				${icon('sparkle')}<span class="msg">AI rewrote the title and description. This project doesn't keep earlier versions, so the rewrite can't be undone.</span>
 				<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
 					this.folderRewritten = false;
 				}}>${icon('x')}</button>
@@ -1384,7 +1385,6 @@ export class AyTicketDetail extends LitElement {
 				void this.toggleDiff(0);
 			}}>Show changes</button>
 			<button class="btn" @click=${() => this.undoRewrite(before)}>${icon('undo')}Undo rewrite</button>
-			<span class="nb">Preview first: needs backend</span>
 			<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
 				this.dismissedRewrite = head.ref;
 			}}>${icon('x')}</button>
@@ -1410,8 +1410,8 @@ export class AyTicketDetail extends LitElement {
 			<dl class="kv">
 				<dt>Project</dt>
 				<dd>${ticket.project}</dd>
-				<dt>Store</dt>
-				<dd>${this.keepsHistory ? 'Git, keeps every revision' : this.project ? 'Folder, keeps no history' : 'Unknown'}</dd>
+				<dt>Saved in</dt>
+				<dd>${this.keepsHistory ? 'Git, which keeps every earlier version' : this.project ? 'Plain files, which keep no earlier versions' : 'Unknown'}</dd>
 				<dt>Created</dt>
 				<dd>${absoluteTime(ticket.created)}, ${relativeTime(ticket.created)}</dd>
 				<dt>Last change</dt>
@@ -1419,7 +1419,7 @@ export class AyTicketDetail extends LitElement {
 				${
 					ticket.status === 'in_progress'
 						? html`<dt>Agent</dt>
-							<dd>Launched; whether it is still running <span class="nb">needs backend</span></dd>`
+							<dd>Launched</dd>`
 						: nothing
 				}
 				${
@@ -1545,14 +1545,13 @@ export class AyTicketDetail extends LitElement {
 	private renderHistory() {
 		if (!this.keepsHistory) {
 			return html`<div class="empty">
-				<h3>No history for this store</h3>
-				<p>Folder stores keep no revisions, so restore and undo are unavailable.</p>
-				<span class="nb">needs backend</span>
+				<h3>No history for this project</h3>
+				<p>This project saves tickets as plain files, which keep no earlier versions, so there is nothing to restore.</p>
 			</div>`;
 		}
 		if (!this.revisions) return html`<p class="muted" aria-busy="true">Reading history…</p>`;
 		if (!this.revisions.length) {
-			return html`<div class="empty"><h3>No revisions yet</h3><p>Changes to this ticket will be listed here.</p></div>`;
+			return html`<div class="empty"><h3>No earlier versions yet</h3><p>Changes to this ticket will be listed here.</p></div>`;
 		}
 		return html`<ul class="hist">
 			${this.revisions.map((revision, index) => {

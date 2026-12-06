@@ -46,12 +46,12 @@ const projectAbout = (project: ProjectMeta): Node => {
 const pageAbout = (meta: TicketsMeta | null): Node =>
 	meta
 		? details('Where these tickets come from', [
-				['Daemon', code(meta.apiBase)],
-				['Central store', code(meta.storeRoots.store)],
-				['Repo worktrees', code(meta.storeRoots.worktrees)],
-				['Updates', 'Live, pushed by the daemon when any ticket changes'],
+				['Tickets service', code(meta.apiBase)],
+				['Shared ticket folder', code(meta.storeRoots.store)],
+				['Per-repo ticket folders', code(meta.storeRoots.worktrees)],
+				['Updates', 'Live: the list changes as soon as any ticket does'],
 			])
-		: details('Where these tickets come from', [['Daemon', "Didn't answer at /api"]]);
+		: details('Where these tickets come from', [['Tickets service', "Didn't answer at /api"]]);
 
 /** The list's `lead` slot: the scope name (a picker below 1,100 px) and its About button. */
 function buildLead(

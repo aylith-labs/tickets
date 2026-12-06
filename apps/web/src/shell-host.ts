@@ -50,7 +50,7 @@ export async function mountShell(meta: TicketsMeta | null, title: string, restor
 		const current = () => !closed && generation === attempt;
 		button.hidden = false;
 		button.disabled = true;
-		status.textContent = 'Loading optional shared navigation. Local daemon; no shared sign-in.';
+		status.textContent = 'Loading shared navigation…';
 		const target = document.createElement('div');
 		target.className = 'aylith-shell-mount';
 		document.body.append(target);
@@ -131,7 +131,7 @@ export async function mountShell(meta: TicketsMeta | null, title: string, restor
 					restoreTheme();
 					ready = true;
 					document.body.dataset.shellReady = 'true';
-					status.textContent = 'Shared navigation enabled. Local daemon; shared preferences are not connected.';
+					status.textContent = 'Shared navigation is on.';
 					button.textContent = 'Use native navigation';
 				})(),
 				new Promise<never>((_, reject) => {
@@ -149,7 +149,7 @@ export async function mountShell(meta: TicketsMeta | null, title: string, restor
 	const toggle = () => {
 		if (ready) {
 			stop();
-			status.textContent = 'Using native project navigation. Local daemon; no shared sign-in.';
+			status.textContent = 'Shared navigation is off.';
 		} else void start();
 	};
 	const resume = (event: PageTransitionEvent) => {

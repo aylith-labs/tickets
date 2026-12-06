@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { type ProjectMeta, TicketsClient, type TicketsMeta, type TicketWithProject } from './client';
 import { icon } from './icons';
+import './tooltip';
 import { type AyMenu, type MenuItem, SHEET_BREAKPOINT } from './menu';
 import { tokens } from './theme';
 import {
@@ -1419,7 +1420,6 @@ export class AyTicketList extends LitElement {
 				label: SORT_LABELS[value],
 				checked: this.view.sort === value,
 			})),
-			{ value: 'manual', label: 'Manual “up next” order', tag: 'needs backend', disabled: true, separator: true },
 		];
 	}
 
@@ -1631,7 +1631,7 @@ export class AyTicketList extends LitElement {
 					aria-label="New ticket"
 					aria-haspopup="dialog"
 					?disabled=${unavailable}
-					title=${unavailable ? 'This project is unavailable' : nothing}
+					data-tip=${unavailable ? "This project's ticket folder is missing, so new tickets can't be saved" : nothing}
 					@click=${() => this.openForm()}
 				>
 					${icon('plus')}<span class="newl">New ticket</span>
@@ -1775,13 +1775,11 @@ export class AyTicketList extends LitElement {
 				>
 					<span class="lw">Sorted </span><b>${SORT_LABELS[this.view.sort]}</b>${icon('chev')}
 				</button>
-				<span class="nb" title="A manual up-next order needs a rank field on tickets">Manual order: needs backend</span>
 				<span class="sp"></span>
 				${this.countInListHead ? this.renderCount() : nothing}
 				<button
 					class="btn sm icon ghost cab ${collapsible ? '' : 'off'}"
 					aria-label=${label}
-					title=${label}
 					?disabled=${!collapsible}
 					@click=${() => this.setAllGroups(groups, anyOpen)}
 				>
@@ -1892,7 +1890,7 @@ export class AyTicketList extends LitElement {
 				>
 					<h3>
 						<span class="sdot" style="--_s: ${statusColor(status)}"></span>${statusName(status)}
-						${hidden ? html`<span class="c" title="Hidden by the Show filter">${hidden} hidden</span>` : html`<span class="c">${inColumn.length}</span>`}
+						${hidden ? html`<span class="c" data-tip="Hidden by the Show filter">${hidden} hidden</span>` : html`<span class="c">${inColumn.length}</span>`}
 					</h3>
 					<div class="cards" role="list" aria-label=${statusName(status)}>
 						${
@@ -1915,10 +1913,10 @@ export class AyTicketList extends LitElement {
 	private renderMissingStore(project: ProjectMeta) {
 		return html`<div class="scroll">
 			<div class="empty left">
-				<h3>${icon('alert')} The ${project.name} store can't be found</h3>
+				<h3>${icon('alert')} Can't find the ${project.name} tickets</h3>
 				<p>
-					The daemon reports “${project.unavailable}”. Its tickets stay hidden until the store is found again; nothing
-					was deleted.
+					The folder that holds them isn't where it used to be (“${project.unavailable}”). Nothing was deleted: the
+					tickets show again once the folder is back.
 				</p>
 				<dl class="kv">
 					<dt>Expected at</dt>
@@ -1926,15 +1924,12 @@ export class AyTicketList extends LitElement {
 					<dt>Repo</dt>
 					<dd><code>${project.repoPath}</code></dd>
 				</dl>
-				<p>If you moved it, register it again from a terminal:</p>
+				<p>If you moved the folder, tell the tickets app its new place by running this in a terminal:</p>
 				<div class="cmd">
 					<code>tickets adopt &lt;store-path&gt;</code>
 					<button class="btn sm" @click=${() => this.copyText('tickets adopt <store-path>', 'Command copied.')}>
 						${icon('copy')}Copy
 					</button>
-				</div>
-				<div class="acts">
-					<button class="btn" disabled>Check again</button><span class="nb">needs backend</span>
 				</div>
 			</div>
 		</div>`;
@@ -1993,7 +1988,7 @@ export class AyTicketList extends LitElement {
 		if (this.hasRead) {
 			return html`<div class="banner" role="alert">
 				${icon('alert')}<span
-					>Can't reach the tickets daemon. Showing the list as of ${this.lastLoaded ? clockTime(this.lastLoaded) : 'the last load'};
+					>Can't reach the tickets service. Showing the list as of ${this.lastLoaded ? clockTime(this.lastLoaded) : 'the last load'};
 					changes are paused.</span
 				><span class="sp"></span
 				><button class="btn sm" ?disabled=${this.refreshing} @click=${() => this.refresh()}>Retry now</button>
@@ -2001,8 +1996,8 @@ export class AyTicketList extends LitElement {
 		}
 		return html`<div class="scroll">
 			<div class="empty" role="alert">
-				<h3>Can't reach the tickets daemon</h3>
-				<p>Nothing answered at <code>${this.apiBase}</code>. Start it with <code>tickets serve</code>, then retry.</p>
+				<h3>Can't reach the tickets service</h3>
+				<p>Nothing answered at <code>${this.apiBase}</code>. Start it by running <code>tickets serve</code> in a terminal, then retry.</p>
 				<div class="acts">
 					<button class="btn" ?disabled=${this.refreshing} @click=${() => this.refresh()}>Retry</button>
 				</div>
@@ -2141,8 +2136,6 @@ export class AyTicketList extends LitElement {
 				>
 					<span>Has media</span><span class="end">${check(this.view.media)}</span>
 				</button>
-				<hr />
-				<div class="ml">Changed by AI <span class="nb">needs backend</span></div>
 			</div>
 		`;
 	}
@@ -2211,7 +2204,7 @@ export class AyTicketList extends LitElement {
 											await action?.run();
 										} catch (error) {
 											this.showToast({
-												message: `Undo failed: ${error instanceof Error ? error.message : 'the daemon did not answer'}.`,
+												message: `Undo failed: ${error instanceof Error ? error.message : "the tickets service didn't answer"}.`,
 											});
 										}
 									}}

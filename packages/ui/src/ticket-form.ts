@@ -220,7 +220,7 @@ export class AyTicketForm extends LitElement {
 			}
 		} catch (error) {
 			if (request !== this.metaRequest) return;
-			this.metaError = error instanceof Error ? error.message : 'the daemon did not answer';
+			this.metaError = error instanceof Error ? error.message : "the tickets service didn't answer";
 		} finally {
 			if (request === this.metaRequest) this.metaLoading = false;
 		}
@@ -289,7 +289,7 @@ export class AyTicketForm extends LitElement {
 			if (this.client === client && this.project === fixedProject) {
 				const reason = creationError instanceof Error ? creationError.message : 'no reason given';
 				const next = fixedProject ? 'try again' : 'pick another project or try again';
-				this.error = `Couldn't create the ticket. The daemon answered “${reason}”. Your draft is kept; ${next}.`;
+				this.error = `Couldn't create the ticket. The tickets service said “${reason}”. Your draft is kept; ${next}.`;
 			}
 		} finally {
 			this.busy = false;

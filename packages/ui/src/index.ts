@@ -8,4 +8,5 @@ export { AyTicketCard } from './ticket-card';
 export { AyTicketDetail } from './ticket-detail';
 export { AyTicketForm } from './ticket-form';
 export { AyTicketList } from './ticket-list';
+export { installTooltips } from './tooltip';
 export { DEFAULT_VIEW, readStoredView, storeView, type ViewState, viewFromUrl, writeViewToUrl } from './view-state';
