@@ -29,11 +29,30 @@ export const tokens = css`
 		--_radius: var(--ay-radius, 8px);
 		--_font: var(--ay-font, inherit);
 		--_font-mono: var(--ay-font-mono, ui-monospace, monospace);
+		--_font-head: var(--ay-font-head, var(--_font));
+		--_warn: var(--ay-warn, light-dark(#b45309, #f0b45c));
+		--_ctl: var(--ay-control-height, 32px);
+		--_radius-panel: var(--ay-radius-panel, 10px);
+		--_shadow-pop: var(--ay-shadow-pop, 0 12px 32px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.55)));
+		--_status-todo: var(--ay-status-todo, light-dark(#8a8378, #a39a8c));
+		--_status-in_progress: var(--ay-status-in-progress, light-dark(#2f6fde, #79a6ff));
+		--_status-in_review: var(--ay-status-in-review, light-dark(#c2700f, #f0b45c));
+		--_status-done: var(--ay-status-done, light-dark(#2f8a4c, #6fcf8e));
 		font-family: var(--_font);
 		color: var(--_text);
 	}
 
-	button {
+	@media (pointer: coarse) {
+		:host {
+			--_ctl: var(--ay-control-height-touch, 44px);
+		}
+	}
+
+	[hidden] {
+		display: none !important;
+	}
+
+	:where(button) {
 		font: inherit;
 		color: inherit;
 		background: none;
@@ -46,16 +65,60 @@ export const tokens = css`
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4em;
-		height: 2rem;
+		justify-content: center;
+		height: var(--_ctl);
 		padding: 0 0.75rem;
 		border-radius: var(--_radius);
 		border: 1px solid var(--_border);
 		background: var(--_surface);
 		font-size: 0.8125rem;
+		font-weight: 500;
 		white-space: nowrap;
+		flex: none;
 	}
 
-	.btn:hover {
+	.btn.icon {
+		width: var(--_ctl);
+		padding: 0;
+	}
+
+	.btn.ghost {
+		border-color: transparent;
+		background: transparent;
+	}
+
+	.btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.ico {
+		width: 16px;
+		height: 16px;
+		flex: none;
+		stroke: currentColor;
+		fill: none;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* Count badge: one style for every count beside a label or inside a menu row. */
+	.cb {
+		min-width: 20px;
+		height: 18px;
+		padding: 0 6px;
+		border-radius: 9px;
+		background: var(--_surface-raised);
+		color: var(--_text-muted);
+		font-size: 0.71875rem;
+		font-weight: 600;
+		display: inline-grid;
+		place-items: center;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.btn:not(:disabled):hover {
 		background: var(--_surface-raised);
 	}
 
@@ -79,6 +142,18 @@ export const tokens = css`
 		border: 1px solid var(--_border);
 		border-radius: var(--_radius);
 		padding: 0.45rem 0.65rem;
+	}
+
+	input:not([type='checkbox']):not([type='radio']) {
+		height: var(--_ctl);
+		padding-block: 0;
+	}
+
+	@media (pointer: coarse) {
+		input:not([type='checkbox']):not([type='radio']),
+		textarea {
+			font-size: 16px;
+		}
 	}
 
 	input[type='checkbox'],

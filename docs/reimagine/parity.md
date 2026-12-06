@@ -1,0 +1,132 @@
+# Parity checklist: tickets web UI redesign
+
+Approved mockup: stith session artifact `tickets-web-reimagined.html` (Sun 2026-12-06). Each row ticks
+only when the built page shows it AND, for a control, it was pressed and did what its label says.
+Columns: Built (✅ / changed-with-reason), Pressed (control rows), Evidence.
+
+Owners: A = list (`ticket-list.ts`, `ticket-card.ts`), B = detail (`ticket-detail.ts`),
+C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = foundation.
+
+## Header and navigation
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 1 | “tickets” title link became the rail's wordmark. All projects is the rail's first row. | C |  |  |  |
+| 2 | Project chips became a Projects rail with each project's open count. Below 1,100 px the project name itself is the picker (a bottom sheet on phones, with counts). | C |  |  |  |
+| 3 | ⌂ central-store glyph is now words: “Central store” or “The repo itself” in the project's ⓘ popover. | C |  |  |  |
+| 4 | Chip hover text (kind/scope, path, branch, push, joined with dots) became a labelled popover after the project title. | C |  |  |  |
+| 5 | Store paths in monospace under the header moved behind “About this page” ⓘ, right after the title. | C |  |  |  |
+| 6 | “unavailable: …”, shown only in a tooltip and the info line, is now a warning mark in the rail and a full page that names the fix. | C |  |  |  |
+| 7 | “theme: system” text pill became one icon button that cycles System, Light and Dark. | C |  |  |  |
+
+## List toolbar
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 9 | “37 tickets” became header chips (open, in progress, in review; zero counts hidden) and a fixed-width result count. | C |  |  |  |
+| 10 | List / Board is kept, beside the count. On narrow lists it shrinks to icons; on phones Board columns snap one per screen. | A |  |  |  |
+| 11 | “Show archived” switch with badge became the Archived option of the Show control, with its count. | A |  |  |  |
+| 12 | New ticket / Close moved to the header. The form opens in a dialog over the page (a bottom sheet on phones) and closes with Cancel, ✕, the backdrop or Escape. | A+C |  |  |  |
+| 13 | New: search over titles, descriptions and #ids. Today 37 tickets have no search at all. | A |  |  |  |
+| 14 | New: Show Open, Done, Archived or All, with counts. Open is the default. | A |  |  |  |
+| 15 | New: Filter menu (project, has media) with removable pills and Clear all. | A |  |  |  |
+| 16 | New: grouping by status (default), project or nothing, with a collapse-all button that names its action. | A |  |  |  |
+
+## Ticket row
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 18 | #id is kept as its own column, in the body face with tabular figures. | A |  |  |  |
+| 19 | Title cut to one line (about 10 characters at 390 px) now gets two lines on narrow lists, and a hover with the full title only when cut. | A |  |  |  |
+| 20 | Project pill on every row is a plain column, hidden when the page is one project or grouped by project. | A |  |  |  |
+| 21 | Uppercase TODO chip on every row became the group heading. A row shows status only when the list isn't grouped by it. | A |  |  |  |
+| 22 | “N media” is kept, with an icon. | A |  |  |  |
+| 23 | Kebab menu (Copy prompt, Open in terminals, Enrich, Undo, Archive) keeps every item, adds Move to and Copy link. Launch is also a hover button. | A |  |  |  |
+| 24 | “Undo last enrich” with its preview flyout became an Undo rewrite banner on the ticket and Show changes in History. | A |  |  |  |
+
+## Ticket detail
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 26 | Modal or docked pane, switched by a dock button: always a side pane from 1,100 px, a drawer or full sheet below. The dock button is dropped. | B |  |  |  |
+| 27 | Splitter is kept: drag, arrow keys, double-click resets, width persisted. | B |  |  |  |
+| 28 | “stith / #0037” in monospace became a breadcrumb in the body face. | B |  |  |  |
+| 29 | “Open ticket link” button became a Copy link icon. The page URL already carries the selected ticket. | B |  |  |  |
+| 30 | Status select with raw ids (in_progress) became a status menu with readable names and Undo. | B |  |  |  |
+| 31 | Close became ✕ and Escape. On phones it is a Back arrow. | B |  |  |  |
+| 32 | Title and the Edit button: Edit is a pencil in the action row and edits title and description in place. | B |  |  |  |
+| 33 | Description as raw markdown in  now renders as markdown. Edit shows the source. | B |  |  |  |
+| 37 | Archive in the footer, no undo moved to the ⋯ menu with an Undo toast. An archived ticket shows Unarchive. | B |  |  |  |
+| 38 | Open source incident link / unsupported note is now a Source incident row in Details. | B |  |  |  |
+| 39 | New: hand-off row: Launch in the remembered terminal (split button), Copy prompt, Improve with AI. Today the detail has none of them. | B |  |  |  |
+
+## Media and history
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 34 | Before / After / Media galleries became the Media tab, Before and After side by side. | B |  |  |  |
+| 35 | Evidence section, upload buttons and “not configured” note sit in the Media tab, buttons disabled with the reason. | B |  |  |  |
+
+## New ticket
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 41 | Title field and placeholder are kept; the caret lands in it. | C |  |  |  |
+| 42 | Project select is prefilled with the current project; a missing store is disabled and says why. | C |  |  |  |
+| 43 | Create ticket / “Creating…”: the button keeps its label and gains a spinner. The toast offers Improve with AI. | C |  |  |  |
+| 44 | Markdown description is kept. | C |  |  |  |
+| 45 | “Could not create ticket. Your draft is kept.” is kept, reworded to say what to do. | C |  |  |  |
+| 46 | Retry projects / No available projects are kept inside the composer. | C |  |  |  |
+
+## Board
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 48 | Auto-fit columns: four fixed columns side by side, each scrolling on its own; snap-scroll on phones. | A |  |  |  |
+
+## Empty, error and notices
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| 50 | “Cannot reach the tickets daemon. Reload to retry.” and “· last loaded” became a banner over the kept list with Retry now. | A |  |  |  |
+| 51 | “Project not found”, “Ambiguous project name”, “Invalid project URL” became empty states with a way out (show all, pick one). | A |  |  |  |
+| 52 | Linked ticket not available / “Open this ticket through its stable project URL” show in the detail slot with Show archived. | A |  |  |  |
+| 53 | “No tickets yet” and “Nothing active, flip Show archived” became empty states that name the filters and remove them. | A |  |  |  |
+
+## Corrections made during review (spec, verbatim intent)
+
+| # | Element | Owner | Built | Pressed | Evidence |
+|---|---|---|---|---|---|
+| R1 | New-ticket form in a dialog on desktop, a bottom sheet on phones; never inline | C |  |  |  |
+| R2 | Every toolbar control the same height, phones included (search, Show, Filter, view switch, New) | A |  |  |  |
+| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C |  |  |  |
+| R4 | Below 1,100 px the project name is the picker; on phones it opens a bottom sheet with 48 px rows, counts and a warning glyph | C |  |  |  |
+| R5 | Group/sort row stays on one line at 390 px (labels drop, values stay; aria-label keeps the full words) | A |  |  |  |
+
+## Layout shift (bounding-rect x and width before → after; every delta must be 0 on unrelated controls)
+
+| Control | Measured elements | Δx / Δwidth | Pass |
+|---|---|---|---|
+| List ↔ Board |  |  |  |
+| Show menu: Open → Done → Archived → All |  |  |  |
+| Search typing (result count fixed-width) |  |  |  |
+| Group by / Sort menus |  |  |  |
+| Collapse all / expand all |  |  |  |
+| Row hover (actions appear) |  |  |  |
+| Detail tabs: Details → Prompt → Media → History |  |  |  |
+| Status menu change |  |  |  |
+| Theme cycle |  |  |  |
+| Rail project switch |  |  |  |
+
+## Responsiveness (thresholds: idle ≤1 long task, none >100 ms; taps ≤200 ms and not slower than baseline; scroll p95 ≤1.5× refresh, no frame >50 ms)
+
+Baseline is today's build (origin/main 87708c6) on the dev daemon, Sun 2026-12-06.
+
+| Device | Window | Baseline | Rebuild | Pass |
+|---|---|---|---|---|
+| Desktop Chromium 1600 px | Idle 30 s | 0 long tasks |  |  |
+| Desktop Chromium 1600 px | Taps (List, Board, Show archived, New ticket) | 24–40 ms |  |  |
+| Desktop Chromium 1600 px | Scroll list 6 s | p50 16.7, p95 16.8, max 16.8 ms |  |  |
+| Pixel, Chrome | Idle 30 s | 0 long tasks |  |  |
+| Pixel, Chrome | Taps via adb (List, Board, Show archived, New ticket) | 96–144 ms |  |  |
+| Pixel, Chrome | Scroll list via adb swipe 6 s | p50 16.7, p95 16.8, max 33.4 ms |  |  |
