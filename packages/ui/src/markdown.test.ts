@@ -22,6 +22,7 @@ describe('parseMarkdown', () => {
 		]);
 		expect(texts(children)).toContain('click');
 		expect(JSON.stringify(children)).not.toContain('javascript');
+		expect(texts(children)).toBe('click and ok');
 	});
 
 	test('safeHref allows only http, https and mailto', () => {

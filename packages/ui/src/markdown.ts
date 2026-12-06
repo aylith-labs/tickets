@@ -53,7 +53,7 @@ export function parseInline(source: string): Inline[] {
 			index += em[0].length;
 			continue;
 		}
-		const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
+		const link = /^\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/.exec(rest);
 		if (link) {
 			const href = safeHref(link[2] ?? '');
 			flush();

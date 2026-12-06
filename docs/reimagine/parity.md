@@ -48,24 +48,26 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 26 | Modal or docked pane, switched by a dock button: always a side pane from 1,100 px, a drawer or full sheet below. The dock button is dropped. | B |  |  |  |
-| 27 | Splitter is kept: drag, arrow keys, double-click resets, width persisted. | B |  |  |  |
-| 28 | “stith / #0037” in monospace became a breadcrumb in the body face. | B |  |  |  |
-| 29 | “Open ticket link” button became a Copy link icon. The page URL already carries the selected ticket. | B |  |  |  |
-| 30 | Status select with raw ids (in_progress) became a status menu with readable names and Undo. | B |  |  |  |
-| 31 | Close became ✕ and Escape. On phones it is a Back arrow. | B |  |  |  |
-| 32 | Title and the Edit button: Edit is a pencil in the action row and edits title and description in place. | B |  |  |  |
-| 33 | Description as raw markdown in  now renders as markdown. Edit shows the source. | B |  |  |  |
-| 37 | Archive in the footer, no undo moved to the ⋯ menu with an Undo toast. An archived ticket shows Unarchive. | B |  |  |  |
-| 38 | Open source incident link / unsupported note is now a Source incident row in Details. | B |  |  |  |
-| 39 | New: hand-off row: Launch in the remembered terminal (split button), Copy prompt, Improve with AI. Today the detail has none of them. | B |  |  |  |
+| 26 | Modal or docked pane, switched by a dock button: always a side pane from 1,100 px, a drawer or full sheet below. The dock button is dropped. | B | ✅ dock button dropped; `docked` fills the host box, without it the element is its own right drawer (full width < 700 px) | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/docked-1600-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/detail-1600-light.png |
+| 27 | Splitter is kept: drag, arrow keys, double-click resets, width persisted. | B | changed: splitter lives in ticket-list.ts (A), untouched here | n/a | — |
+| 28 | “stith / #0037” in monospace became a breadcrumb in the body face. | B | ✅ | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/detail-1600-light.png |
+| 29 | “Open ticket link” button became a Copy link icon. The page URL already carries the selected ticket. | B | ✅ copies `/<projectId>?ticket=<id>`; also in ⋮; hidden on phones (⋮ keeps it) | ✅ clipboard write captured with stub (headless denies real clipboard) | copy.js run |
+| 30 | Status select with raw ids (in_progress) became a status menu with readable names and Undo. | B | ✅ ay-menu, readable names, tick, dot on trigger, aria-label="Status"; Undo in the toast | ✅ To do→In progress→In review, Undo restored previous (API read) | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/status-toast-1600.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/status-sheet-390-dark.png |
+| 31 | Close became ✕ and Escape. On phones it is a Back arrow. | B | ✅ ✕ + Escape; Back arrow under 700 px; Escape cancels an edit first and yields to an open menu or dialog | ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/detail-390-light-touch.png |
+| 32 | Title and the Edit button: Edit is a pencil in the action row and edits title and description in place. | B | ✅ pencil edits title + description in place, Save changes / Cancel | ✅ saved via PATCH, focus lands in title | — |
+| 33 | Description as raw markdown in  now renders as markdown. Edit shows the source. | B | ✅ markdown.ts tree renderer, raw HTML stays text, only http/https/mailto links | ✅ `<script>` and `javascript:` rendered inert | markdown.test.ts |
+| 37 | Archive in the footer, no undo moved to the ⋯ menu with an Undo toast. An archived ticket shows Unarchive. | B | ✅ ⋮ Archive with Undo toast; archived ticket shows banner + Unarchive and an Archived tag; Delete shown disabled “needs backend” | ✅ archive → toast Undo; archive → banner Unarchive (API read) | — |
+| 38 | Open source incident link / unsupported note is now a Source incident row in Details. | B | ✅ Source incident row in Details (linked / unsupported) | not pressable: dev seed has no provenance | — |
+| 39 | New: hand-off row: Launch in the remembered terminal (split button), Copy prompt, Improve with AI. Today the detail has none of them. | B | ✅ Launch split (remembered terminal, `ay-tickets:last-terminal`), Copy prompt, Improve with AI (spinner, label and width kept); phone: one sticky row, icon buttons | ✅ launch moved To do→In progress; Terminal B remembered; AI rewrite applied | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/ai-banner-1600.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/detail-390-light-touch.png |
 
 ## Media and history
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 34 | Before / After / Media galleries became the Media tab, Before and After side by side. | B |  |  |  |
-| 35 | Evidence section, upload buttons and “not configured” note sit in the Media tab, buttons disabled with the reason. | B |  |  |  |
+| 34 | Before / After / Media galleries became the Media tab, Before and After side by side. | B | ✅ Media tab, Before/After side by side (stacked on phones), Media for other | n/a (dev seed has no media) | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/tabs-combined.png |
+| 36 | History, shown only past one revision, with shas and locale dates: always a tab; readable messages, weekday dates, Show changes, Restore. Folder stores say they keep no history. | B | ✅ (sha dropped: no tooltip component) | ✅ Restore + toast Undo; Show changes diff | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/history-diff-1600.png |
+| 40 | New: Prompt tab shows the composed prompt with Copy | B | ✅ | ✅ copy captured | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/tabs-combined.png |
+| 35 | Evidence section, upload buttons and “not configured” note sit in the Media tab, buttons disabled with the reason. | B | ✅ Add before/after with reason line; disabled when uploads are unavailable | disabled path only: dev daemon has uploads not configured | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/tabs-combined.png |
 
 ## New ticket
 
@@ -99,7 +101,7 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 |---|---|---|---|---|---|
 | R1 | New-ticket form in a dialog on desktop, a bottom sheet on phones; never inline | C |  |  |  |
 | R2 | Every toolbar control the same height, phones included (search, Show, Filter, view switch, New) | A |  |  |  |
-| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C |  |  |  |
+| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C | B: status is an ay-menu (sheet on phones, 48 px rows); terminal choice too | B ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/status-sheet-390-dark.png |
 | R4 | Below 1,100 px the project name is the picker; on phones it opens a bottom sheet with 48 px rows, counts and a warning glyph | C |  |  |  |
 | R5 | Group/sort row stays on one line at 390 px (labels drop, values stay; aria-label keeps the full words) | A |  |  |  |
 
@@ -113,8 +115,10 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 | Group by / Sort menus |  |  |  |
 | Collapse all / expand all |  |  |  |
 | Row hover (actions appear) |  |  |  |
-| Detail tabs: Details → Prompt → Media → History |  |  |  |
-| Status menu change |  |  |  |
+| Detail tabs: Details → Prompt → Media → History | 4 tabs + crumb, status, edit, ⋮, ✕, Launch, Copy prompt, Improve | 0 / 0 (bold label width reserved) | ✅ |
+| Status menu change | crumb, edit, status, ⋮, ✕, hand-off buttons (status label reserves the longest name) | 0 / 0 | ✅ |
+| Terminal choice (Launch label) | same set | 0 / 0 (longest terminal label reserved) | ✅ |
+| Improve with AI loading | Improve button 149.2 px and neighbours | 0 / 0 (spinner 16 px = icon) | ✅ |
 | Theme cycle |  |  |  |
 | Rail project switch |  |  |  |
 

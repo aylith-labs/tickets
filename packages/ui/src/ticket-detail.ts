@@ -338,6 +338,11 @@ export class AyTicketDetail extends LitElement {
 				font-size: 0.8125rem;
 			}
 
+			.banner .msg {
+				flex: 1 1 12rem;
+				min-width: 0;
+			}
+
 			.banner.ok {
 				border-color: color-mix(in srgb, var(--_accent) 45%, var(--_border));
 				background: color-mix(in srgb, var(--_accent) 8%, var(--_surface));
@@ -684,6 +689,16 @@ export class AyTicketDetail extends LitElement {
 				background: color-mix(in srgb, var(--_bg) 15%, transparent);
 			}
 
+			@media (pointer: coarse) {
+				.split > .btn:last-child {
+					width: var(--_ctl);
+				}
+
+				.dtabs button {
+					height: var(--_ctl);
+				}
+			}
+
 			@media (max-width: 699px) {
 				.panel.drawer {
 					width: 100%;
@@ -695,12 +710,22 @@ export class AyTicketDetail extends LitElement {
 				}
 
 				.closex,
-				.crumb .tag {
+				.copylink,
+				.status .chev,
+				.crumb .tag,
+				.dact .lbl {
 					display: none;
 				}
 
 				.dh {
+					gap: 2px;
 					padding: 8px 8px 4px 6px;
+				}
+
+				.dact > .btn {
+					flex: none;
+					width: var(--_ctl);
+					padding: 0;
 				}
 
 				.dt {
@@ -719,12 +744,9 @@ export class AyTicketDetail extends LitElement {
 					background: var(--_surface);
 				}
 
-				.dact > * {
-					flex: 1;
-				}
-
 				.dact .split {
-					flex: 2;
+					flex: 1;
+					min-width: 0;
 				}
 
 				.dact .split > .btn:first-child {
@@ -923,11 +945,20 @@ export class AyTicketDetail extends LitElement {
 		).href;
 	}
 
+	/** A blocked clipboard says so in words instead of the browser's DOMException text. */
+	private async writeClipboard(text: string): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(text);
+		} catch {
+			throw new Error('Could not copy: the browser blocked clipboard access. Focus the page and try again.');
+		}
+	}
+
 	private async copyLink(): Promise<void> {
 		const url = this.ticketUrl;
 		if (!url) return;
 		await this.attempt(async () => {
-			await navigator.clipboard.writeText(url);
+			await this.writeClipboard(url);
 			this.notify(`Link to #${this.ticket.id} copied.`);
 		});
 	}
@@ -936,7 +967,7 @@ export class AyTicketDetail extends LitElement {
 		const { id, status } = this.ticket;
 		await this.attempt(async () => {
 			const prompt = this.prompt ?? (await this.client.prompt(ticketProjectKey(this.ticket), id));
-			await navigator.clipboard.writeText(prompt);
+			await this.writeClipboard(prompt);
 			this.notify(`Prompt for #${id} copied. The ticket stays in ${statusName(status)}.`);
 		});
 	}
@@ -1174,7 +1205,7 @@ export class AyTicketDetail extends LitElement {
 				<span class="name">${ticket.project}</span><b>#${ticket.id}</b>
 				${ticket.archived ? html`<span class="tag">Archived</span>` : nothing}
 			</div>
-			<button class="btn icon ghost" aria-label="Copy link to this ticket" ?disabled=${!this.ticketUrl} @click=${this.copyLink}>
+			<button class="btn icon ghost copylink" aria-label="Copy link to this ticket" ?disabled=${!this.ticketUrl} @click=${this.copyLink}>
 				${icon('link')}
 			</button>
 			<span class="sp"></span>
@@ -1193,7 +1224,7 @@ export class AyTicketDetail extends LitElement {
 				@click=${(event: Event) => this.openMenu(event, '#status-menu')}
 			>
 				<span class="sdot" style=${statusDot(ticket.status)}></span>
-				${stacked(statuses.map(statusName), statusName(ticket.status))} ${icon('chev')}
+				${stacked(statuses.map(statusName), statusName(ticket.status))} <span class="chev">${icon('chev')}</span>
 			</button>
 			<ay-menu
 				id="status-menu"
@@ -1287,14 +1318,17 @@ export class AyTicketDetail extends LitElement {
 				.items=${terminalItems}
 				@ay-pick=${(event: CustomEvent<{ value: string }>) => this.chooseTerminal(event.detail.value)}
 			></ay-menu>
-			<button class="btn" ?disabled=${unavailable} @click=${this.copyPrompt}>${icon('copy')}Copy prompt</button>
+			<button class="btn" aria-label="Copy prompt" ?disabled=${unavailable} @click=${this.copyPrompt}>
+				${icon('copy')}<span class="lbl">Copy prompt</span>
+			</button>
 			<button
 				class="btn"
 				?disabled=${unavailable || this.enriching || noProvider}
+				aria-label="Improve with AI"
 				aria-busy=${this.enriching ? 'true' : 'false'}
 				@click=${this.enrich}
 			>
-				${this.enriching ? html`<span class="spin" aria-hidden="true"></span>` : icon('sparkle')}Improve with AI
+				${this.enriching ? html`<span class="spin" aria-hidden="true"></span>` : icon('sparkle')}<span class="lbl">Improve with AI</span>
 			</button>
 		</div>`;
 	}
@@ -1343,7 +1377,7 @@ export class AyTicketDetail extends LitElement {
 	private renderRewriteBanner() {
 		if (this.enrichError) {
 			return html`<div class="banner error" role="alert">
-				${icon('alert')}<span>The AI rewrite failed: ${this.enrichError}</span><span class="sp"></span>
+				${icon('alert')}<span class="msg">The AI rewrite failed: ${this.enrichError}</span>
 				<button class="btn" @click=${this.enrich}>Try again</button>
 				<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
 					this.enrichError = '';
@@ -1352,8 +1386,7 @@ export class AyTicketDetail extends LitElement {
 		}
 		if (this.folderRewritten) {
 			return html`<div class="banner ok">
-				${icon('sparkle')}<span>AI rewrote the title and description. This folder store keeps no history, so it cannot be undone.</span>
-				<span class="sp"></span>
+				${icon('sparkle')}<span class="msg">AI rewrote the title and description. This folder store keeps no history, so it cannot be undone.</span>
 				<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
 					this.folderRewritten = false;
 				}}>${icon('x')}</button>
@@ -1370,8 +1403,7 @@ export class AyTicketDetail extends LitElement {
 			return nothing;
 		}
 		return html`<div class="banner ok">
-			${icon('sparkle')}<span>AI rewrote the title and description ${relativeTime(head.at)}.</span>
-			<span class="sp"></span>
+			${icon('sparkle')}<span class="msg">AI rewrote the title and description ${relativeTime(head.at)}.</span>
 			<button class="btn" @click=${() => {
 				this.selectTab('history');
 				void this.toggleDiff(0);
@@ -1393,7 +1425,7 @@ export class AyTicketDetail extends LitElement {
 			${
 				ticket.archived
 					? html`<div class="banner">
-						${icon('archive')}<span>Archived. It is hidden from Open and Done.</span><span class="sp"></span>
+						${icon('archive')}<span class="msg">Archived. It is hidden from Open and Done.</span>
 						<button class="btn" @click=${() => this.setArchived(false)}>Unarchive</button>
 					</div>`
 					: nothing
@@ -1470,7 +1502,7 @@ export class AyTicketDetail extends LitElement {
 			${
 				this.promptError
 					? html`<div class="banner error" role="alert">
-						${icon('alert')}<span>Could not load the prompt: ${this.promptError}</span><span class="sp"></span>
+						${icon('alert')}<span class="msg">Could not load the prompt: ${this.promptError}</span>
 						<button class="btn" @click=${this.loadPrompt}>Retry</button>
 					</div>`
 					: html`<pre class="prompt" aria-busy=${this.prompt === undefined ? 'true' : 'false'}>${this.prompt ?? ''}</pre>`
