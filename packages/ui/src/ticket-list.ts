@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { type ProjectMeta, TicketsClient, type TicketsMeta, type TicketWithProject } from './client';
 import { icon } from './icons';
+import { plainReason } from './plain-reason';
 import './tooltip';
 import { type AyMenu, type MenuItem, SHEET_BREAKPOINT } from './menu';
 import { tokens } from './theme';
@@ -81,6 +82,13 @@ const clockTime = (date: Date): string =>
  * board, and the selected ticket as a side pane (wide) or a drawer. Point it at a daemon with
  * `api-base`, scope it with `project`, and opt into URL-backed view state with `url-state`.
  */
+/** The focused element, followed down through open shadow roots. */
+function deepActiveElement(): Element | null {
+	let active = document.activeElement;
+	while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+	return active;
+}
+
 @customElement('ay-ticket-list')
 export class AyTicketList extends LitElement {
 	static styles = [
@@ -264,6 +272,10 @@ export class AyTicketList extends LitElement {
 			}
 
 			@media (pointer: coarse) {
+				.grp {
+					--_group-height: 44px;
+				}
+
 				.seg button {
 					min-width: 44px;
 					justify-content: center;
@@ -477,7 +489,7 @@ export class AyTicketList extends LitElement {
 				align-items: center;
 				gap: 8px;
 				width: 100%;
-				height: 38px;
+				height: var(--_group-height, 38px);
 				padding: 0 18px;
 				background: color-mix(in srgb, var(--_bg) 92%, transparent);
 				backdrop-filter: blur(6px);
@@ -906,10 +918,13 @@ export class AyTicketList extends LitElement {
 				padding: 12px 12px 8px;
 			}
 
+			/* On a phone the counts are in the Show menu and the list header; a row of chips would cost a line. */
 			.tk.phone .chips {
-				order: 5;
-				flex-basis: 100%;
-				margin: 0;
+				display: none;
+			}
+
+			.tk.phone .viewsw .vl {
+				display: none;
 			}
 
 			.tk.phone .tbar {
@@ -1070,8 +1085,8 @@ export class AyTicketList extends LitElement {
 			if (!this.ticketId) this.ticketId = new URLSearchParams(location.search).get('ticket') ?? '';
 		}
 		this.client = new TicketsClient(this.apiBase);
-		void this.loadMeta();
-		void this.refresh();
+		// The project list says which projects are missing, so their tickets are never requested.
+		void this.loadMeta().finally(() => this.refresh());
 		this.unsubscribe = this.client.subscribe(() => void this.refresh());
 		this.hostObserver = new ResizeObserver((entries) => {
 			this.hostWidth = entries[0]?.contentRect.width ?? this.hostWidth;
@@ -1307,6 +1322,13 @@ export class AyTicketList extends LitElement {
 		try {
 			const project = this.scopeProblem ? undefined : this.project || undefined;
 			if (this.scopeProblem) return;
+			// A project whose folder is known to be missing has nothing to load; asking only logs a failed request.
+			if (this.scopedProject?.unavailable) {
+				this.tickets = [];
+				this.hasRead = true;
+				this.loadError = '';
+				return;
+			}
 			const tickets = await this.client.list({ project, archived: true });
 			if (sequence !== this.refreshSequence || !this.isConnected) return;
 			this.tickets = tickets;
@@ -1408,7 +1430,20 @@ export class AyTicketList extends LitElement {
 
 	private showToast(detail: NotifyDetail): void {
 		this.toast = detail;
+		// Where keyboard focus was when the toast appeared; its action button hands focus back there.
+		const active = deepActiveElement();
+		if (active && active !== document.body) this.toastReturn = active as HTMLElement;
 		this.armToast();
+	}
+
+	private toastReturn?: HTMLElement;
+
+	private returnFocusAfterToast(): void {
+		const target = this.toastReturn?.isConnected
+			? this.toastReturn
+			: this.renderRoot.querySelector<AyTicketCard>('ay-ticket-card');
+		if (target instanceof HTMLElement && 'focusRow' in target) (target as AyTicketCard).focusRow();
+		else target?.focus();
 	}
 
 	/** A toast with an action stays long enough to reach it, and never leaves while pointed at or focused. */
@@ -1710,6 +1745,7 @@ export class AyTicketList extends LitElement {
 					${this.hasRead ? html`${chip(open, 'open')}${chip(inProgress, 'in progress', 'in_progress')}${chip(inReview, 'in review', 'in_review')}` : nothing}
 				</div>
 				<span class="sp"></span>
+				${this.phone && !unavailable ? this.renderViewSwitch() : nothing}
 				<button
 					class="btn btn-primary new"
 					aria-label="New ticket"
@@ -1810,17 +1846,22 @@ export class AyTicketList extends LitElement {
 						: nothing
 				}
 				<span class="sp"></span>
-				<div class="seg viewsw" role="group" aria-label="View">
-					<button aria-label="List" aria-pressed=${this.view.view === 'list'} @click=${() => this.setView({ view: 'list' })}>
-						${icon('list')}<span class="vl">List</span>
-					</button>
-					<button aria-label="Board" aria-pressed=${this.view.view === 'board'} @click=${() => this.setView({ view: 'board' })}>
-						${icon('board')}<span class="vl">Board</span>
-					</button>
-				</div>
+				${this.phone ? nothing : this.renderViewSwitch()}
 				${this.countInListHead ? nothing : this.renderCount()}
 			</div>
 		`;
+	}
+
+	/** On phones the toolbar has no room for it, so it sits in the header beside New ticket. */
+	private renderViewSwitch() {
+		return html`<div class="seg viewsw" role="group" aria-label="View">
+			<button aria-label="List" aria-pressed=${this.view.view === 'list'} @click=${() => this.setView({ view: 'list' })}>
+				${icon('list')}<span class="vl">List</span>
+			</button>
+			<button aria-label="Board" aria-pressed=${this.view.view === 'board'} @click=${() => this.setView({ view: 'board' })}>
+				${icon('board')}<span class="vl">Board</span>
+			</button>
+		</div>`;
 	}
 
 	/** On phones the toolbar has no room for the count, so the list's own header carries it. */
@@ -2006,8 +2047,8 @@ export class AyTicketList extends LitElement {
 			<div class="empty left">
 				<h3>${icon('alert')} Can't find the ${project.name} tickets</h3>
 				<p>
-					The folder that holds them isn't where it used to be (“${project.unavailable}”). Nothing was deleted: the
-					tickets show again once the folder is back.
+					The folder that holds them isn't where it used to be: ${plainReason(project.unavailable ?? '')}. The tickets
+					are safe and show again once the folder is back.
 				</p>
 				<dl class="kv">
 					<dt>It was at</dt>
@@ -2301,6 +2342,8 @@ export class AyTicketList extends LitElement {
 										this.toast = undefined;
 										try {
 											await action?.run();
+											await this.updateComplete;
+											this.returnFocusAfterToast();
 										} catch (error) {
 											this.showToast({
 												message: `Undo failed: ${error instanceof Error ? error.message : "the tickets service didn't answer"}.`,

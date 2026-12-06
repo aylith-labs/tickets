@@ -41,7 +41,8 @@ const STYLE = `
 const iconOnly = (node: Element): boolean =>
 	(node instanceof HTMLButtonElement || node instanceof HTMLAnchorElement) &&
 	node.hasAttribute('aria-label') &&
-	!node.textContent?.trim();
+	// A label kept as hidden text (an icon-only state of a labelled button) still leaves only the icon in view.
+	!node.innerText.trim();
 
 const carries = (node: Element): boolean => node.hasAttribute('data-tip') || iconOnly(node);
 

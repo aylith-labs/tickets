@@ -211,9 +211,10 @@ export class TicketsClient {
 		// A page kept for Back/Forward must not hold its feed open: a browser allows six connections per server,
 		// and a few cached pages holding theirs leave the page in view waiting forever for its tickets.
 		const onHide = () => {
-			if (!source) return;
+			const live = source !== undefined || retry !== undefined;
 			close();
-			missed = true;
+			retry = undefined;
+			if (live) missed = true;
 		};
 		const onShow = () => {
 			if (!source) open();
