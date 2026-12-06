@@ -2,13 +2,14 @@ import { css, html, LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { tokens } from './theme';
 
-const STATUS_HUES: Record<string, string> = {
-	todo: 'light-dark(#71717a, #9d9daa)',
-	in_progress: 'light-dark(#2563eb, #60a5fa)',
-	in_review: 'light-dark(#d97706, #fbbf24)',
-	done: 'light-dark(#16a34a, #4ade80)',
+const NAMES: Record<string, string> = {
+	todo: 'To do',
+	in_progress: 'In progress',
+	in_review: 'In review',
+	done: 'Done',
 };
 
+/** A status as a dot and its readable name, in the shared `--_status-*` hues. */
 @customElement('ay-status-chip')
 export class AyStatusChip extends LitElement {
 	static styles = [
@@ -17,24 +18,33 @@ export class AyStatusChip extends LitElement {
 			.chip {
 				display: inline-flex;
 				align-items: center;
-				gap: 0.35em;
-				font-size: 0.6875rem;
-				font-weight: 600;
-				letter-spacing: 0.03em;
-				text-transform: uppercase;
-				padding: 0.15rem 0.5rem;
-				border-radius: 999px;
-				border: 1px solid color-mix(in srgb, var(--_status) 35%, transparent);
-				color: var(--_status);
-				background: color-mix(in srgb, var(--_status) 10%, transparent);
+				gap: 6px;
+				font-size: 0.78125rem;
 				white-space: nowrap;
 			}
 
 			.dot {
-				width: 0.4em;
-				height: 0.4em;
-				border-radius: 999px;
-				background: var(--_status);
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				flex: none;
+				background: var(--_s);
+			}
+
+			.todo {
+				--_s: var(--_status-todo);
+			}
+
+			.in_progress {
+				--_s: var(--_status-in_progress);
+			}
+
+			.in_review {
+				--_s: var(--_status-in_review);
+			}
+
+			.done {
+				--_s: var(--_status-done);
 			}
 		`,
 	];
@@ -42,9 +52,8 @@ export class AyStatusChip extends LitElement {
 	@property() status = 'todo';
 
 	render() {
-		const hue = STATUS_HUES[this.status] ?? STATUS_HUES.todo;
-		return html`<span class="chip" style="--_status: ${hue}"
-			><span class="dot"></span>${this.status.replace(/_/g, ' ')}</span
-		>`;
+		const known = this.status in NAMES;
+		const name = NAMES[this.status] ?? this.status.replace(/_/g, ' ');
+		return html`<span class="chip ${known ? this.status : 'todo'}"><span class="dot"></span>${name}</span>`;
 	}
 }

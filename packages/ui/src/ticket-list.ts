@@ -989,6 +989,8 @@ export class AyTicketList extends LitElement {
 	@property({ attribute: 'ticket-id' }) ticketId = '';
 	/** Mirror the view (search, filters, grouping, view, selected ticket) into the page URL. */
 	@property({ type: Boolean, attribute: 'url-state' }) urlState = false;
+	/** Host width from which the selected ticket docks as a side pane; a host beside a rail lowers it. */
+	@property({ type: Number, attribute: 'wide-at' }) wideAt = WIDE_BREAKPOINT;
 
 	@state() private client!: TicketsClient;
 	@state() private meta?: TicketsMeta;
@@ -1071,7 +1073,7 @@ export class AyTicketList extends LitElement {
 	}
 
 	private get wide(): boolean {
-		return this.hostWidth >= WIDE_BREAKPOINT;
+		return this.hostWidth >= this.wideAt;
 	}
 
 	private get phone(): boolean {

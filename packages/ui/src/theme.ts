@@ -128,7 +128,7 @@ export const tokens = css`
 		color: var(--_accent-contrast);
 	}
 
-	.btn-primary:hover {
+	.btn-primary:not(:disabled):hover {
 		background: var(--_accent-hover);
 		border-color: var(--_accent-hover);
 	}

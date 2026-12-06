@@ -6,9 +6,9 @@ export const projectHref = (project: ProjectMeta): string => `/${encodeURICompon
 export type ProjectRoute =
 	| { kind: 'all' }
 	| { kind: 'project'; project: ProjectMeta }
-	| { kind: 'error'; message: string };
+	| { kind: 'error'; message: string; key?: string };
 
-/** IDs are authoritative; legacy names remain a read-compatible entry point. */
+/** IDs are authoritative; legacy names remain a read-compatible entry point. An error carries the decoded key when there is one. */
 export function resolveProjectRoute(pathname: string, projects: ProjectMeta[]): ProjectRoute {
 	let key: string;
 	try {
@@ -24,5 +24,6 @@ export function resolveProjectRoute(pathname: string, projects: ProjectMeta[]): 
 	return {
 		kind: 'error',
 		message: byName.length > 1 ? 'Ambiguous project name; use a project ID' : 'Project not found',
+		key,
 	};
 }
