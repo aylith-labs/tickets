@@ -155,9 +155,7 @@ try {
 	});
 	const base = `http://127.0.0.1:${server.port}`;
 	receipt.base = base;
-	const playwrightPath = fileURLToPath(
-		new URL('../../../../aylith-venture/apps/web/node_modules/@playwright/test/index.mjs', import.meta.url),
-	);
+	const playwrightPath = fileURLToPath(new URL('../node_modules/@playwright/test/index.mjs', import.meta.url));
 	const { chromium, expect } = await import(pathToFileURL(playwrightPath).href);
 	browser = await chromium.launch({ headless: true });
 	receipt.browser = browser.version();
@@ -184,6 +182,7 @@ try {
 	const open = async () => {
 		await page.goto(`${base}/fixture?ticket=0001`);
 		await expect(detail.locator('.panel')).toBeVisible();
+		await detail.getByRole('tab', { name: /^Media/ }).click();
 		await expect(detail.locator('img')).toHaveCount(ticket.attachments.length);
 	};
 	const layout = async (label) => {
@@ -225,7 +224,10 @@ try {
 					? 'Media uploads are not configured.'
 					: 'Media upload availability is unknown.';
 		await expect(detail.locator('.media-note')).toHaveText(reason);
-		await expect(detail.getByRole('button', { name: /Add (before|after) media/ })).toHaveCount(0);
+		// Unavailable uploads stay visible, disabled, with the reason beside them.
+		await expect(detail.getByRole('button', { name: /Add (before|after) media/ })).toHaveCount(2);
+		for (const button of await detail.getByRole('button', { name: /Add (before|after) media/ }).all())
+			await expect(button).toBeDisabled();
 		await expect(detail.locator('input[type=file]')).toHaveCount(0);
 		await expect(detail.locator('.upload-error')).toHaveCount(0);
 		for (const colorScheme of ['light', 'dark']) {
@@ -234,14 +236,15 @@ try {
 			await layout(`${value} narrow ${colorScheme} end`);
 			await page.screenshot({ path: join(output, `${value}-${colorScheme}.png`) });
 		}
-		await detail.getByRole('button', { name: 'Edit', exact: true }).focus();
+		await detail.getByRole('button', { name: 'Edit title and description', exact: true }).focus();
 		await page.keyboard.press('Enter');
 		await detail.locator('input[name=title]').fill(`Saved ${value}`);
 		await detail.locator('textarea[name=description]').fill(`Edited with ${value} uploads`);
-		await detail.getByRole('button', { name: 'Save', exact: true }).focus();
+		await detail.getByRole('button', { name: 'Save changes', exact: true }).focus();
 		await page.keyboard.press('Enter');
 		await expect(detail.getByRole('heading', { name: `Saved ${value}`, exact: true })).toBeVisible();
-		await detail.getByRole('combobox', { name: 'Status', exact: true }).selectOption('done');
+		await detail.getByRole('button', { name: 'Status', exact: true }).click();
+		await detail.getByRole('menuitemradio', { name: 'Done' }).click();
 		await expect.poll(() => ticket.status).toBe('done');
 		await open();
 		assert.equal(ticket.title, `Saved ${value}`);
@@ -258,8 +261,8 @@ try {
 	for (const capabilities of [undefined, {}, { mediaUpload: { available: false, reason: 'local-mode' } }]) {
 		await detail.evaluate((element, next) => {
 			const input = element.shadowRoot.querySelector('#media-before');
-			const button = [...element.shadowRoot.querySelectorAll('button')].find((candidate) =>
-				candidate.textContent.includes('Add before media'),
+			const button = [...element.shadowRoot.querySelectorAll('button')].find(
+				(candidate) => candidate.getAttribute('aria-label') === 'Add before media',
 			);
 			const files = new DataTransfer();
 			files.items.add(new File(['fixture'], 'stale.png', { type: 'image/png' }));
@@ -285,7 +288,12 @@ try {
 		await (await picker).setFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from('local fixture') });
 	};
 	await choose('Add before media', 'Enter');
-	await expect(detail.getByRole('button', { name: 'Uploading…', exact: true })).toBeDisabled();
+	// A loading button keeps its label and gains a spinner, so the pending state is aria-busy.
+	await expect(detail.getByRole('button', { name: 'Add before media', exact: true })).toHaveAttribute(
+		'aria-busy',
+		'true',
+	);
+	await expect(detail.getByRole('button', { name: 'Add before media', exact: true })).toBeDisabled();
 	await expect(detail.getByRole('button', { name: 'Add after media', exact: true })).toBeDisabled();
 	await expect.poll(() => publishCalls).toBe(1);
 	releaseUpload();

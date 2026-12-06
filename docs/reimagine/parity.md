@@ -11,13 +11,14 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 1 | “tickets” title link became the rail's wordmark. All projects is the rail's first row. | C |  |  |  |
-| 2 | Project chips became a Projects rail with each project's open count. Below 1,100 px the project name itself is the picker (a bottom sheet on phones, with counts). | C |  |  |  |
-| 3 | ⌂ central-store glyph is now words: “Central store” or “The repo itself” in the project's ⓘ popover. | C |  |  |  |
-| 4 | Chip hover text (kind/scope, path, branch, push, joined with dots) became a labelled popover after the project title. | C |  |  |  |
-| 5 | Store paths in monospace under the header moved behind “About this page” ⓘ, right after the title. | C |  |  |  |
-| 6 | “unavailable: …”, shown only in a tooltip and the info line, is now a warning mark in the rail and a full page that names the fix. | C |  |  |  |
-| 7 | “theme: system” text pill became one icon button that cycles System, Light and Dark. | C |  |  |  |
+| 1 | “tickets” title link became the rail's wordmark. All projects is the rail's first row. | C | ✅ wordmark tops the rail; All projects is the first row with its total | ✅ All projects → / | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/all-1600-light.png |
+| 2 | Project chips became a Projects rail with each project's open count. Below 1,100 px the project name itself is the picker (a bottom sheet on phones, with counts). | C | ✅ rail with open counts; below 1,100 px the title is the picker (ay-menu, sheet on phones, counts) | ✅ rail row and picker row navigate; Escape returns focus to the picker | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/picker-1000-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/picker-390-light.png |
+| 3 | ⌂ central-store glyph is now words: “Central store” or “The repo itself” in the project's ⓘ popover. | C | ✅ “Kept in: Central store / The repo itself” | ✅ hover, focus and click open it; Escape closes | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/about-project-1600-light.png |
+| 4 | Chip hover text (kind/scope, path, branch, push, joined with dots) became a labelled popover after the project title. | C | ✅ labelled rows: Kept in, Format, Branch, Folder, Push, Repo, Project ID | ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/about-project-1600-light.png |
+| 5 | Store paths in monospace under the header moved behind “About this page” ⓘ, right after the title. | C | ✅ “About this page” ⓘ: Daemon, Central store, Repo worktrees, Updates | ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/about-all-1600-dark.png |
+| 6 | “unavailable: …”, shown only in a tooltip and the info line, is now a warning mark in the rail and a full page that names the fix. | C | changed: warning glyph in rail, picker and picker label, and the popover’s Problem row; the list itself shows the store problem (no separate full page) | ✅ missing store is disabled in the form and labelled “Store missing: …” | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/state-missing-1600-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/picker-390-dark.png |
+| 7 | “theme: system” text pill became one icon button that cycles System, Light and Dark. | C | ✅ one icon button in the list’s end slot, pre-paint script, tooltip names the next mode | ✅ System → Light → Dark → System; data-theme + color-scheme follow; rail-foot shell toggle still restores it | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/all-1600-dark.png |
+| 8 | The page fills the viewport (no 52rem cap) with even horizontal padding. | C | ✅ full-viewport frame, rail 224 px, list fills the rest; 16 px padding on phones | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/all-1600-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/all-390-dark.png |
 
 ## List toolbar
 
@@ -73,12 +74,13 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 41 | Title field and placeholder are kept; the caret lands in it. | C |  |  |  |
-| 42 | Project select is prefilled with the current project; a missing store is disabled and says why. | C |  |  |  |
-| 43 | Create ticket / “Creating…”: the button keeps its label and gains a spinner. The toast offers Improve with AI. | C |  |  |  |
-| 44 | Markdown description is kept. | C |  |  |  |
-| 45 | “Could not create ticket. Your draft is kept.” is kept, reworded to say what to do. | C |  |  |  |
-| 46 | Retry projects / No available projects are kept inside the composer. | C |  |  |  |
+| 41 | Title field and placeholder are kept; the caret lands in it. | C | ✅ placeholder kept, no form title (the dialog has it) | ✅ caret in title on 1st, 2nd and 3rd open (form-first-use-proof “Title receives opening focus”) | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/receipt.json |
+| 42 | Project select is prefilled with the current project; a missing store is disabled and says why. | C | ✅ HTML menu picker with counts, current project or last used preselected; missing store disabled with a warning naming it; hidden when scoped | ✅ keyboard pick (Tab, Enter, arrows) in the proof; duplicate names show the ID | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/receipt.json, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/new-projmenu-1600-light.png |
+| 43 | Create ticket / “Creating…”: the button keeps its label and gains a spinner. The toast offers Improve with AI. | C | ✅ label kept, spinner, aria-busy; toast “#N created. Improve with AI” | ✅ held POST shows spinner, blocks 3 extra submits; real create → toast | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/injected-save-pending-390.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/created-toast-1600-light.png |
+| 44 | Markdown description is kept. | C | ✅ textarea, “Markdown works.” placeholder; Ctrl/Cmd+Enter submits | ✅ multiline description saved and read back via API | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/receipt.json |
+| 45 | “Could not create ticket. Your draft is kept.” is kept, reworded to say what to do. | C | ✅ “Couldn’t create the ticket. The daemon answered “X”. Your draft is kept; pick another project or try again.” | ✅ injected 503 keeps the draft, focus returns to title, retry saves once | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/injected-save-failed-390.png |
+| 46 | Retry projects / No available projects are kept inside the composer. | C | ✅ “Couldn’t load projects … Your draft is kept.” + Retry projects; “No available projects … tickets adopt” + Retry | ✅ retry keeps draft and focuses the picker; empty state disables Create | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form-proof/injected-projects-empty.png |
+| 47 | Every form control is the toolbar's height (`--_ctl`: 32 px, 44 px on touch). | C | ✅ title, picker, Cancel, Create at --_ctl | ✅ measured 32 px at 1600, 44 px with touch at 390 | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/form.js, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/new-390-light.png |
 
 ## Board
 
@@ -91,7 +93,7 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
 | 50 | “Cannot reach the tickets daemon. Reload to retry.” and “· last loaded” became a banner over the kept list with Retry now. | A | ✅ banner over kept list with Retry now; first-load empty state with Retry | ✅ fetch failure → banner, rows kept, Retry clears | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/states-combined.png |
-| 51 | “Project not found”, “Ambiguous project name”, “Invalid project URL” became empty states with a way out (show all, pick one). | A | changed: list renders "No project matches" and "N projects are named" for a `project` value; Invalid project URL stays in apps/web | ✅ Show all projects navigates to / (url-state); two-projects state rendered with injected meta | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/states-combined.png, probe-F.txt, shots/state-ambiguous-1600.png |
+| 51 | “Project not found”, “Ambiguous project name”, “Invalid project URL” became empty states with a way out (show all, pick one). | A | changed: list renders "No project matches" and "N projects are named" for a `project` value; Invalid project URL stays in apps/web | ✅ Show all projects navigates to / (url-state); two-projects state rendered with injected meta | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/states-combined.png, probe-F.txt, shots/state-ambiguous-1600.png ; C: Invalid project URL and a bad ?ticket= render inside the shell with “Show all projects” / “Open <project>” | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/state-malformed-1600-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/state-unscoped-ticket-1600-light.png |
 | 52 | Linked ticket not available / “Open this ticket through its stable project URL” show in the detail slot with Show archived. | A | ✅ in the detail slot: missing id, unscoped id picker, hidden-by-filter banner with Show it | ✅ Back to atlas, "#0001 in harbor", Show it → Archived | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/state-link-unscoped-two-1600.png |
 | 53 | “No tickets yet” and “Nothing active, flip Show archived” became empty states that name the filters and remove them. | A | ✅ no tickets yet + filters-hide-everything with remove buttons | ✅ Remove filters / Show all statuses | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe2.js |
 
@@ -99,10 +101,10 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| R1 | New-ticket form in a dialog on desktop, a bottom sheet on phones; never inline | C |  |  |  |
+| R1 | New-ticket form in a dialog on desktop, a bottom sheet on phones; never inline | C | ✅ ay-ticket-form inside ay-dialog (bottom sheet under 700 px); Cancel added | ✅ Escape, Cancel (draft kept), backdrop all close; focus returns to New ticket | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/new-1600-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/new-390-light.png |
 | R2 | Every toolbar control the same height, phones included (search, Show, Filter, view switch, New) | A | ✅ one --_ctl height | ✅ 32 px fine, 44 px coarse at 390 (search, Show, Filter, view, New) | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/coarse.js |
-| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C | ✅ list side: Show menu (ay-menu sheet with count badges); group/sort ay-menu | ✅ sheet with 48 px rows and badges | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/menu-390-light.png ; B: status is an ay-menu (sheet on phones, 48 px rows); terminal choice too | B ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/status-sheet-390-dark.png |
-| R4 | Below 1,100 px the project name is the picker; on phones it opens a bottom sheet with 48 px rows, counts and a warning glyph | C |  |  |  |
+| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C | ✅ list side: Show menu (ay-menu sheet with count badges); group/sort ay-menu | ✅ sheet with 48 px rows and badges | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/menu-390-light.png ; B: status is an ay-menu (sheet on phones, 48 px rows); terminal choice too | B ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-detail/shots/status-sheet-390-dark.png | C: form project choice is an ay-menu with counts and warning glyph, 48 px sheet rows on phones | C ✅ | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/new-projmenu-1600-light.png |
+| R4 | Below 1,100 px the project name is the picker; on phones it opens a bottom sheet with 48 px rows, counts and a warning glyph | C | ✅ picker below 1,100 px; sheet with 48 px rows, counts, warning glyph on phones | ✅ picked harbor → /dev-folder-01 at 1000 px; 44 px touch targets at 390 | /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/picker-390-light.png, /tmp/claude-1000/s/502860189778/scratchpad/worker-page/shots/picker-390-dark.png |
 | R5 | Group/sort row stays on one line at 390 px (labels drop, values stay; aria-label keeps the full words) | A | ✅ labels drop, values stay, aria-label full | ✅ 390 px: lhead 390/390, no wrap, all sort values | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-R5.txt |
 
 ## Layout shift (bounding-rect x and width before → after; every delta must be 0 on unrelated controls)
@@ -119,8 +121,8 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 | Status menu change | crumb, edit, status, ⋮, ✕, hand-off buttons (status label reserves the longest name) | 0 / 0 | ✅ |
 | Terminal choice (Launch label) | same set | 0 / 0 (longest terminal label reserved) | ✅ |
 | Improve with AI loading | Improve button 149.2 px and neighbours | 0 / 0 (spinner 16 px = icon) | ✅ |
-| Theme cycle |  |  |  |
-| Rail project switch |  |  |  |
+| Theme cycle | lead, h1, info, theme, chips, New, search, list, rail, #app | 0 / 0 across all three modes | ✅ |
+| Rail project switch | rail rows, New, theme, search (full page load All → harbor) | 0 / 0; ⓘ and the header chips follow the title’s width (content-driven, accepted) | ✅ |
 
 ## Responsiveness (thresholds: idle ≤1 long task, none >100 ms; taps ≤200 ms and not slower than baseline; scroll p95 ≤1.5× refresh, no frame >50 ms)
 

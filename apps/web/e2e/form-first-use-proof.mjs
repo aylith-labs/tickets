@@ -177,44 +177,49 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 		const title = () => form().getByRole('textbox', { name: 'Title', exact: true });
 		const description = () => form().getByRole('textbox', { name: 'Description', exact: true });
 		const create = () => form().getByRole('button', { name: 'Create ticket', exact: true });
+		// The project choice is an HTML menu on a button (counts and warning glyphs), not a native select.
+		const picker = () => form().getByRole('button', { name: /^Project, / });
+		const focused = (locator) => locator.evaluate((element) => element.getRootNode().activeElement === element);
 		const openForm = async () => {
-			if ((await page.locator('ay-ticket-form').count()) === 0) {
-				const button = page.getByRole('button', { name: 'New ticket', exact: true });
+			if (!(await title().isVisible())) {
+				const button = page.locator('ay-ticket-list').getByRole('button', { name: 'New ticket', exact: true }).first();
 				await button.focus();
 				await button.press('Enter');
 			}
 			await title().waitFor({ state: 'visible' });
-			assert(
-				await title().evaluate((element) => element.getRootNode().activeElement === element),
-				'Title receives opening focus',
-			);
+			await until(() => focused(title()), Boolean, 'Title receives opening focus');
 		};
-		const selectProject = async (key) => {
-			const select = form().getByRole('combobox', { name: 'Project', exact: true });
-			if ((await select.count()) === 0) {
+		/** Keyboard only: Tab to the picker, Enter opens the menu, arrows reach the row, Enter picks it. */
+		const selectProject = async (key, name) => {
+			if ((await picker().count()) === 0) {
 				assert.equal(await form().getAttribute('project'), key);
 				return;
 			}
-			await until(() => select.isEnabled(), Boolean, 'project selection enabled');
-			const index = await select.evaluate(
-				(element, value) => Array.from(element.options).findIndex((option) => option.value === value),
-				key,
-			);
-			assert(index > 0, 'Explicit project placeholder followed by fixture project');
+			await until(() => picker().isEnabled(), Boolean, 'project selection enabled');
+			await title().focus();
 			await title().press('Tab');
-			assert(await select.evaluate((element) => element.getRootNode().activeElement === element));
-			await select.press('Home');
-			// Keyboard selection skips disabled options, as the native control does.
-			const steps = await select.evaluate(
-				(element, end) =>
-					Array.from(element.options)
-						.slice(1, end + 1)
-						.filter((option) => !option.disabled).length,
-				index,
-			);
-			for (let i = 0; i < steps; i += 1) await select.press('ArrowDown');
-			await select.press('Tab');
-			assert.equal(await select.inputValue(), key);
+			assert(await focused(picker()));
+			await picker().press('Enter');
+			const rows = form().getByRole('menuitemradio');
+			await rows.first().waitFor();
+			const count = await rows.count();
+			for (let i = 0; i < count; i += 1) {
+				const label = await page.evaluate(() => {
+					let active = document.activeElement;
+					while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+					return active?.querySelector('.label')?.textContent ?? '';
+				});
+				if (label === name) break;
+				await page.keyboard.press('ArrowDown');
+			}
+			await page.keyboard.press('Enter');
+			assert.equal(await picker().getAttribute('aria-label'), `Project, ${name}`);
+			assert(await focused(picker()), 'Picking returns focus to the picker');
+		};
+		const tabToDescription = async () => {
+			await title().focus();
+			for (let i = 0; i < 3 && !(await focused(description())); i += 1) await page.keyboard.press('Tab');
+			assert(await focused(description()));
 		};
 		const bounds = async (label) => {
 			const evidence = await form().evaluate((host) => {
@@ -268,8 +273,8 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 				await title().focus();
 				if (state === 'hover') await create().hover();
 				if (state === 'keyboard-focus') {
-					await description().focus();
-					await description().press('Shift+Tab');
+					await form().getByRole('button', { name: 'Cancel', exact: true }).focus();
+					await page.keyboard.press('Tab');
 				}
 				const colors = await create().evaluate((button) => {
 					const style = getComputedStyle(button);
@@ -344,16 +349,14 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 			await createContrast();
 			await bounds('normal-390-empty');
 			await title().fill('   ');
-			await selectProject(projectKey);
+			await selectProject(projectKey, project.name);
 			await title().press('Enter');
 			await form().getByRole('alert').filter({ hasText: 'more than spaces' }).waitFor();
 			assert.equal(postCount, 0, 'Whitespace title does not POST');
 			const authoredTitle = `Form first use ${new Date().toISOString()}`;
 			const authoredDescription = 'Keyboard capture\nDraft details stay intact.\nAcceptance: readable narrow controls.';
 			await title().fill(authoredTitle);
-			await create().focus();
-			await create().press('Tab');
-			assert(await description().evaluate((element) => element.getRootNode().activeElement === element));
+			await tabToDescription();
 			await description().fill(authoredDescription);
 			await bounds('normal-390-focused-details');
 			await page.setViewportSize({ width: 320, height: 640 });
@@ -363,7 +366,7 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 			await page.setViewportSize({ width: 1280, height: 900 });
 			await page.emulateMedia({ colorScheme: 'light' });
 			await bounds('normal-desktop');
-			await description().press('Shift+Tab');
+			await title().focus();
 			const response = page.waitForResponse(isCreateResponse);
 			await page.keyboard.press('Enter');
 			await retainSave(await response, 'normal', authoredTitle, authoredDescription);
@@ -378,7 +381,7 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 			const draftTitle = `Recover draft ${new Date().toISOString()}`;
 			const draftDescription = 'Injected pre-write failure\nThis multiline draft must survive.';
 			await title().fill(draftTitle);
-			await selectProject(projectKey);
+			await selectProject(projectKey, project.name);
 			await description().fill(draftDescription);
 			const beforePosts = postCount;
 			failureGate = new Promise((done) => {
@@ -392,8 +395,9 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 			await title().press('Enter');
 			await until(() => heldPost, Boolean, 'held injected save');
 			assert.deepEqual(heldBody, { project: projectKey, title: draftTitle, description: draftDescription });
-			await form().getByRole('button', { name: 'Creating…', exact: true }).waitFor();
-			assert(await form().getByRole('button', { name: 'Creating…', exact: true }).isDisabled());
+			// Create keeps its label and gains a spinner while it works.
+			await form().locator('.create .spin').waitFor();
+			assert(await create().isDisabled());
 			assert.equal(await title().getAttribute('readonly'), '');
 			assert.equal(await description().getAttribute('readonly'), '');
 			assert.equal(await form().getByRole('form', { name: 'Create ticket' }).getAttribute('aria-busy'), 'true');
@@ -470,33 +474,35 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 			await title().fill('Draft while projects load');
 			await description().fill('Preserve me across metadata retry.');
 			assert(await create().isDisabled());
-			await form().getByRole('status').filter({ hasText: 'Loading projects' }).waitFor();
+			await form().getByRole('button', { name: 'Project, Loading projects…', exact: true }).waitFor();
 			await bounds('injected-projects-loading');
 			await page.evaluate(() => window.__ticketsFormProof.reject(new Error('Injected metadata unavailable')));
 			const retry = form().getByRole('button', { name: 'Retry projects', exact: true });
 			await retry.waitFor();
 			await retry.focus();
 			await retry.press('Enter');
-			const select = form().getByRole('combobox', { name: 'Project' });
-			await until(() => select.isEnabled(), Boolean, 'metadata retry succeeds');
+			await until(() => picker().isEnabled(), Boolean, 'metadata retry succeeds');
 			assert.equal(await title().inputValue(), 'Draft while projects load');
 			assert.equal(await description().inputValue(), 'Preserve me across metadata retry.');
-			assert(await select.evaluate((element) => element.getRootNode().activeElement === element));
-			const choices = await select.locator('option').evaluateAll((elements) =>
+			assert(await focused(picker()), 'A successful retry returns focus to the picker');
+			await picker().press('Enter');
+			const rows = form().getByRole('menuitemradio');
+			await rows.first().waitFor();
+			const choices = await rows.evaluateAll((elements) =>
 				elements.map((element) => ({
-					value: element.value,
-					label: element.textContent.trim(),
+					label: element.querySelector('.label').textContent.trim(),
+					warn: element.querySelector('.warn')?.getAttribute('aria-label') ?? '',
 					disabled: element.disabled,
 				})),
 			);
-			assert(choices.find((choice) => choice.value === 'fixture-unavailable').disabled);
-			assert(choices.find((choice) => choice.value === 'fixture-a').label.includes('fixture-a'));
-			assert(choices.find((choice) => choice.value === 'fixture-b').label.includes('fixture-b'));
-			await select.press('Home');
-			await select.press('ArrowDown');
-			await select.press('ArrowDown');
-			await select.press('Tab');
-			assert.equal(await select.inputValue(), 'fixture-b');
+			assert(choices.find((choice) => choice.label === 'Unavailable fixture').disabled);
+			assert(choices.find((choice) => choice.label === 'Unavailable fixture').warn.includes('Injected missing folder'));
+			assert(choices.some((choice) => choice.label === 'Same fixture name (fixture-a)'));
+			assert(choices.some((choice) => choice.label === 'Same fixture name (fixture-b)'));
+			// Focus starts on the checked row (fixture-a, the first available); the disabled row is skipped.
+			await page.keyboard.press('ArrowDown');
+			await page.keyboard.press('Enter');
+			assert.equal(await picker().getAttribute('aria-label'), 'Project, Same fixture name (fixture-b)');
 			await title().press('Enter');
 			await form().getByRole('alert').filter({ hasText: 'Injected component-only save rejection' }).waitFor();
 			assert.deepEqual(await page.evaluate(() => window.__ticketsFormProof.creates), [
@@ -525,11 +531,13 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 				state.late({ projects: [{ id: 'stale-fixture', name: 'Stale fixture', repoPath: '/fixture/stale' }] });
 			});
 			await until(
-				() => select.locator('option').allTextContents(),
-				(labels) => labels.some((label) => label.includes('Current fixture')),
+				() => picker().getAttribute('aria-label'),
+				(label) => label === 'Project, Current fixture',
 				'new client metadata',
 			);
-			assert(!(await select.locator('option').allTextContents()).some((label) => label.includes('Stale fixture')));
+			await picker().press('Enter');
+			assert(!(await form().getByRole('menuitemradio').allTextContents()).some((label) => label.includes('Stale')));
+			await page.keyboard.press('Escape');
 			await page.evaluate(() => {
 				window.__ticketsFormProof.host.client = { meta: async () => ({ projects: [] }) };
 			});
@@ -554,7 +562,7 @@ export async function runFormFirstUseProof(baseUrl, options = {}) {
 				};
 			});
 			await until(() => create().isEnabled(), Boolean, 'fixed-project form usable without metadata');
-			assert.equal(await select.count(), 0);
+			assert.equal(await picker().count(), 0);
 			await title().press('Enter');
 			await form().getByRole('alert').filter({ hasText: 'Injected fixed-project save failure' }).waitFor();
 			assert.equal(await page.evaluate(() => window.__ticketsFormProof.fixedMetaCalls), 0);

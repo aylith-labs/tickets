@@ -33,10 +33,12 @@ test('real folder storage: stable route creates a ticket, reloads it and receive
 		'aria-current',
 		'page',
 	);
-	await expect(
-		page.locator('#projects').getByRole('link', { name: 'Renamed synthetic project', exact: true }),
-	).toHaveAttribute('href', '/synthetic-stable-01');
+	await expect(page.locator('#projects').getByRole('link', { name: /^Renamed synthetic project/ })).toHaveAttribute(
+		'href',
+		'/synthetic-stable-01',
+	);
 	const title = 'SYNTHETIC shell folder persistence';
+	await page.getByRole('button', { name: 'New ticket', exact: true }).first().click();
 	await page.getByPlaceholder('What needs fixing or building?').fill(title);
 	await page.getByRole('button', { name: 'Create ticket', exact: true }).click();
 	await expect(page.locator('ay-ticket-card')).toContainText(title);
@@ -71,16 +73,18 @@ test('real folder storage: stable route creates a ticket, reloads it and receive
 test('legacy, malformed and unknown route semantics remain intact with optional shell', async ({ page }) => {
 	await mounted(page, '/Renamed%20synthetic%20project?view=board#review');
 	await expect(page).toHaveURL(/\/synthetic-stable-01\?view=board#review$/);
-	for (const [path, message] of [
-		['/%E0%A4%A', 'Invalid project URL'],
-		['/does-not-exist', 'Project not found'],
-	]) {
-		await page.goto(path ?? '/');
-		await expect(page.locator('#app').getByRole('alert')).toContainText(message ?? '');
-		await expect(page.locator('ay-ticket-list')).toHaveCount(0);
-		await page.locator('#app').getByRole('link', { name: 'All projects', exact: true }).click();
-		await expect(page.locator('ay-ticket-list')).toBeVisible();
-	}
+	await page.goto('/%E0%A4%A');
+	await expect(page.locator('#app').getByRole('alert')).toContainText("This link doesn't name a project");
+	await expect(page.locator('ay-ticket-list')).toHaveCount(0);
+	await page.locator('#app').getByRole('link', { name: 'Show all projects', exact: true }).click();
+	await expect(page.locator('ay-ticket-list')).toBeVisible();
+	// An unknown project renders inside the list, with creation disabled and a way back.
+	await page.goto('/does-not-exist');
+	await expect(page.locator('ay-ticket-list')).toContainText('No project matches “does-not-exist”');
+	await expect(page.getByRole('button', { name: 'New ticket', exact: true })).toBeDisabled();
+	await page.getByRole('button', { name: 'Show all projects', exact: true }).click();
+	await expect(page).toHaveURL('http://127.0.0.1:5184/');
+	await expect(page.locator('ay-ticket-list')).toBeVisible();
 });
 
 test('unconnected preferences and product homes do not invent shared identity', async ({ page }) => {
@@ -118,11 +122,14 @@ for (const kind of ['manifest', 'execution', 'stalled'] as const) {
 		await expect(
 			page.getByText('Shared navigation unavailable. Native project navigation remains available.'),
 		).toBeVisible({ timeout: 12_000 });
-		await page.getByRole('button', { name: 'New ticket', exact: true }).click();
+		await page.getByRole('button', { name: 'New ticket', exact: true }).first().click();
 		await page.getByPlaceholder('What needs fixing or building?').fill(`SYNTHETIC ${kind} fallback`);
 		await page.getByRole('button', { name: 'Create ticket', exact: true }).click();
 		await expect(page.locator('ay-ticket-card').filter({ hasText: `SYNTHETIC ${kind} fallback` })).toBeVisible();
-		await page.locator('#projects').getByRole('link', { name: 'all', exact: true }).click();
+		await page
+			.locator('#projects')
+			.getByRole('link', { name: /^All projects/ })
+			.click();
 		await expect(page.locator('ay-ticket-list')).toBeVisible();
 	});
 }
@@ -163,13 +170,16 @@ test('real initial and post-mount render errors recover without losing ticket fo
 	).toBeVisible();
 	await page.getByRole('button', { name: 'Retry shared navigation' }).click();
 	await expect(page.locator('.aylith-shell')).toHaveCount(1);
-	await page.getByRole('button', { name: 'New ticket', exact: true }).click();
+	await page.getByRole('button', { name: 'New ticket', exact: true }).first().click();
 	await page.getByPlaceholder('What needs fixing or building?').fill('Draft survives render failure');
 	await page.evaluate('globalThis.breakShell()');
 	await expect(page.locator('.aylith-shell')).toHaveCount(0);
 	await expect(page.getByPlaceholder('What needs fixing or building?')).toHaveValue('Draft survives render failure');
+	// The form is modal, so it closes before the rail's Retry; the draft stays in the form.
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Retry shared navigation' }).click();
 	await expect(page.locator('.aylith-shell')).toHaveCount(1);
+	await page.getByRole('button', { name: 'New ticket', exact: true }).first().click();
 	await expect(page.getByPlaceholder('What needs fixing or building?')).toHaveValue('Draft survives render failure');
 });
 
@@ -205,7 +215,7 @@ test('host theme, previews, narrow dialogs and repeated cleanup stay coherent', 
 	await expect(page.getByRole('button', { name: 'Switch product', exact: true })).toBeFocused();
 	await page.getByRole('button', { name: 'Close navigation', exact: true }).click();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-	await expect(page.getByRole('button', { name: 'Theme', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Color theme/ })).toBeVisible();
 });
 
 test('disabled opt-in and untrusted manifest keep native routes without remote requests', async ({ page }) => {

@@ -41,7 +41,10 @@ const context = createContext(
 );
 const app = createApp(context);
 const webDist = resolve(import.meta.dirname, '../dist');
-const remoteRoot = resolve(import.meta.dirname, '../../../../aylith-shell/apps/remote/dist');
+// A worktree sits one level deeper than the checkout, so the sibling shell can be named explicitly.
+const remoteRoot = resolve(
+	process.env.AYLITH_SHELL_REMOTE_DIST ?? resolve(import.meta.dirname, '../../../../aylith-shell/apps/remote/dist'),
+);
 const enabled = process.env.TICKETS_SHELL_ENABLED !== '0';
 const types: Record<string, string> = {
 	'.js': 'text/javascript',
