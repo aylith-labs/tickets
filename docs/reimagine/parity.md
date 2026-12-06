@@ -23,26 +23,26 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 9 | “37 tickets” became header chips (open, in progress, in review; zero counts hidden) and a fixed-width result count. | C |  |  |  |
-| 10 | List / Board is kept, beside the count. On narrow lists it shrinks to icons; on phones Board columns snap one per screen. | A |  |  |  |
-| 11 | “Show archived” switch with badge became the Archived option of the Show control, with its count. | A |  |  |  |
-| 12 | New ticket / Close moved to the header. The form opens in a dialog over the page (a bottom sheet on phones) and closes with Cancel, ✕, the backdrop or Escape. | A+C |  |  |  |
-| 13 | New: search over titles, descriptions and #ids. Today 37 tickets have no search at all. | A |  |  |  |
-| 14 | New: Show Open, Done, Archived or All, with counts. Open is the default. | A |  |  |  |
-| 15 | New: Filter menu (project, has media) with removable pills and Clear all. | A |  |  |  |
-| 16 | New: grouping by status (default), project or nothing, with a collapse-all button that names its action. | A |  |  |  |
+| 9 | “37 tickets” became header chips (open, in progress, in review; zero counts hidden) and a fixed-width result count. | C | ✅ (list renders the chips: open, in progress, in review, zeros hidden; count min-width 86 px) | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/all-1600-light.png |
+| 10 | List / Board is kept, beside the count. On narrow lists it shrinks to icons; on phones Board columns snap one per screen. | A | ✅ (icons only when the list column ≤720 px; phone board snaps 82% columns) | ✅ List↔Board, rects unchanged | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe1.js, shots/board-390-light.png |
+| 11 | “Show archived” switch with badge became the Archived option of the Show control, with its count. | A | ✅ Archived option with count | ✅ Archived → 1 ticket, ?show=archived | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe1.js |
+| 12 | New ticket / Close moved to the header. The form opens in a dialog over the page (a bottom sheet on phones) and closes with Cancel, ✕, the backdrop or Escape. | A+C | ✅ list side: New ticket opens ay-dialog with ay-ticket-form; no inline form | ✅ opens with caret in title; ✕, backdrop and a real Escape close; Create closes + toast with Improve with AI → Undo. Cancel button is worker-page’s form, unpressed here | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe5.js |
+| 13 | New: search over titles, descriptions and #ids. Today 37 tickets have no search at all. | A | ✅ title, description, #id; clear button | ✅ "parity" → 9, "#0003" → 1, clear refocuses | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe1.js |
+| 14 | New: Show Open, Done, Archived or All, with counts. Open is the default. | A | ✅ segmented with counts, Open default | ✅ Open/Done/Archived/All, URL ?show= | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe1.js |
+| 15 | New: Filter menu (project, has media) with removable pills and Clear all. | A | ✅ popover (project, has media, Changed by AI: needs backend), pills, Clear all | ✅ harbor → 2, has media → empty state, Escape returns focus, Clear all | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe2.js, shots/filter-1600-light.png |
+| 16 | New: grouping by status (default), project or nothing, with a collapse-all button that names its action. | A | ✅ status/project/none, dynamic collapse-all (hidden with space kept when ungrouped) | ✅ each grouping; collapse → 0 rows "Expand all groups"; header click toggles | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe2.js |
 
 ## Ticket row
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 18 | #id is kept as its own column, in the body face with tabular figures. | A |  |  |  |
-| 19 | Title cut to one line (about 10 characters at 390 px) now gets two lines on narrow lists, and a hover with the full title only when cut. | A |  |  |  |
-| 20 | Project pill on every row is a plain column, hidden when the page is one project or grouped by project. | A |  |  |  |
-| 21 | Uppercase TODO chip on every row became the group heading. A row shows status only when the list isn't grouped by it. | A |  |  |  |
-| 22 | “N media” is kept, with an icon. | A |  |  |  |
-| 23 | Kebab menu (Copy prompt, Open in terminals, Enrich, Undo, Archive) keeps every item, adds Move to and Copy link. Launch is also a hover button. | A |  |  |  |
-| 24 | “Undo last enrich” with its preview flyout became an Undo rewrite banner on the ticket and Show changes in History. | A |  |  |  |
+| 18 | #id is kept as its own column, in the body face with tabular figures. | A | ✅ body face, tabular figures | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/all-1600-light.png |
+| 19 | Title cut to one line (about 10 characters at 390 px) now gets two lines on narrow lists, and a hover with the full title only when cut. | A | ✅ two-line clamp when list ≤720 px; title hover only when cut | ✅ hover title only on cut rows | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-E.txt, shots/list-390-light.png |
+| 20 | Project pill on every row is a plain column, hidden when the page is one project or grouped by project. | A | ✅ plain column, blanked when scoped or grouped by project | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/state-archived-link-1600.png |
+| 21 | Uppercase TODO chip on every row became the group heading. A row shows status only when the list isn't grouped by it. | A | ✅ status column only when not grouped by status | ✅ group none/project show Status column | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe2.js |
+| 22 | “N media” is kept, with an icon. | A | ✅ image icon + "N media" | n/a | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-D.txt, shots/media-row-1600.png (attachments set in the browser; seed has none) |
+| 23 | Kebab menu (Copy prompt, Open in terminals, Enrich, Undo, Archive) keeps every item, adds Move to and Copy link. Launch is also a hover button. | A | ✅ every item + Open details, Move to, Copy link; Launch hover button (last terminal) | ✅ Archive+Undo, Launch toast, Move to+Undo, Copy prompt/link (clipboard read back), Open details | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe4.js, copy.js |
+| 24 | “Undo last enrich” with its preview flyout became an Undo rewrite banner on the ticket and Show changes in History. | A | ✅ list side: row menu "Undo AI rewrite" while latest revision is an enrich; toast Undo | ✅ Improve → toast Undo → title restored; menu Undo AI rewrite restores | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-row24.txt, probe-C.txt (folder store says why there is no Undo) |
 
 ## Ticket detail
 
@@ -82,37 +82,37 @@ C = page (`apps/web`, `ticket-form.ts`, `kebab-menu.ts`, `status-chip.ts`), F = 
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 48 | Auto-fit columns: four fixed columns side by side, each scrolling on its own; snap-scroll on phones. | A |  |  |  |
+| 48 | Auto-fit columns: four fixed columns side by side, each scrolling on its own; snap-scroll on phones. | A | ✅ fixed status columns, never wrap, each scrolls; phone snap | ✅ drop moves + Undo | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/board-1600-dark.png |
 
 ## Empty, error and notices
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
-| 50 | “Cannot reach the tickets daemon. Reload to retry.” and “· last loaded” became a banner over the kept list with Retry now. | A |  |  |  |
-| 51 | “Project not found”, “Ambiguous project name”, “Invalid project URL” became empty states with a way out (show all, pick one). | A |  |  |  |
-| 52 | Linked ticket not available / “Open this ticket through its stable project URL” show in the detail slot with Show archived. | A |  |  |  |
-| 53 | “No tickets yet” and “Nothing active, flip Show archived” became empty states that name the filters and remove them. | A |  |  |  |
+| 50 | “Cannot reach the tickets daemon. Reload to retry.” and “· last loaded” became a banner over the kept list with Retry now. | A | ✅ banner over kept list with Retry now; first-load empty state with Retry | ✅ fetch failure → banner, rows kept, Retry clears | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/states-combined.png |
+| 51 | “Project not found”, “Ambiguous project name”, “Invalid project URL” became empty states with a way out (show all, pick one). | A | changed: list renders "No project matches" and "N projects are named" for a `project` value; Invalid project URL stays in apps/web | ✅ Show all projects navigates to / (url-state); two-projects state rendered with injected meta | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/states-combined.png, probe-F.txt, shots/state-ambiguous-1600.png |
+| 52 | Linked ticket not available / “Open this ticket through its stable project URL” show in the detail slot with Show archived. | A | ✅ in the detail slot: missing id, unscoped id picker, hidden-by-filter banner with Show it | ✅ Back to atlas, "#0001 in harbor", Show it → Archived | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/state-link-unscoped-two-1600.png |
+| 53 | “No tickets yet” and “Nothing active, flip Show archived” became empty states that name the filters and remove them. | A | ✅ no tickets yet + filters-hide-everything with remove buttons | ✅ Remove filters / Show all statuses | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe2.js |
 
 ## Corrections made during review (spec, verbatim intent)
 
 | # | Element | Owner | Built | Pressed | Evidence |
 |---|---|---|---|---|---|
 | R1 | New-ticket form in a dialog on desktop, a bottom sheet on phones; never inline | C |  |  |  |
-| R2 | Every toolbar control the same height, phones included (search, Show, Filter, view switch, New) | A |  |  |  |
-| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C |  |  |  |
+| R2 | Every toolbar control the same height, phones included (search, Show, Filter, view switch, New) | A | ✅ one --_ctl height | ✅ 32 px fine, 44 px coarse at 390 (search, Show, Filter, view, New) | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/coarse.js |
+| R3 | Show, project and status choices are HTML menus with count badges, not native selects | A+B+C | ✅ list side: Show menu (ay-menu sheet with count badges); group/sort ay-menu | ✅ sheet with 48 px rows and badges | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/shots/menu-390-light.png |
 | R4 | Below 1,100 px the project name is the picker; on phones it opens a bottom sheet with 48 px rows, counts and a warning glyph | C |  |  |  |
-| R5 | Group/sort row stays on one line at 390 px (labels drop, values stay; aria-label keeps the full words) | A |  |  |  |
+| R5 | Group/sort row stays on one line at 390 px (labels drop, values stay; aria-label keeps the full words) | A | ✅ labels drop, values stay, aria-label full | ✅ 390 px: lhead 390/390, no wrap, all sort values | /tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-R5.txt |
 
 ## Layout shift (bounding-rect x and width before → after; every delta must be 0 on unrelated controls)
 
 | Control | Measured elements | Δx / Δwidth | Pass |
 |---|---|---|---|
-| List ↔ Board |  |  |  |
-| Show menu: Open → Done → Archived → All |  |  |  |
-| Search typing (result count fixed-width) |  |  |  |
-| Group by / Sort menus |  |  |  |
-| Collapse all / expand all |  |  |  |
-| Row hover (actions appear) |  |  |  |
+| List ↔ Board | search, Show, Filter, view switch, count, New | 0 / 0 both ways | ✅ |
+| Show menu: Open → Done → Archived → All | search, Show, Filter, view, count, New: segmented at 1600 and the narrow ay-menu at 1200 with the pane open (min-width 9rem) | 0 / 0 (/tmp/claude-1000/s/502860189778/scratchpad/worker-list/probe-B.txt) | ✅ |
+| Search typing (result count fixed-width) | toolbar set while 41 → 9 → 1 tickets | 0 / 0 | ✅ |
+| Group by / Sort menus | group, sort, needs-backend tag, collapse-all | 0 / 0 after reserving 13.25rem (wide) / 10.125rem (narrow) for sort | ✅ |
+| Collapse all / expand all | group, sort, tag, collapse-all | 0 / 0 | ✅ |
+| Row hover (actions appear) | every row cell x/width | 0 / 0 (opacity only) | ✅ |
 | Detail tabs: Details → Prompt → Media → History |  |  |  |
 | Status menu change |  |  |  |
 | Theme cycle |  |  |  |
