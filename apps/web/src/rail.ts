@@ -1,4 +1,10 @@
-import type { MenuItem, ProjectMeta, TicketsMeta, TicketWithProject } from '@aylith/tickets-ui';
+import {
+	type MenuItem,
+	missingText,
+	type ProjectMeta,
+	type TicketsMeta,
+	type TicketWithProject,
+} from '@aylith/tickets-ui';
 import { el, glyph } from './dom';
 import { projectHref, projectKey } from './project-route';
 
@@ -14,8 +20,7 @@ export function openCounts(tickets: Pick<TicketWithProject, 'status' | 'archived
 	return counts;
 }
 
-export const missingLabel = (project: ProjectMeta): string =>
-	`Can't find this project's folder (${project.unavailable})`;
+export const missingLabel = (project: ProjectMeta): string => missingText(project.unavailable ?? '');
 
 const row = (href: string, name: string, current: boolean, end: Node, label: string): HTMLLIElement => {
 	const link = el(
@@ -51,7 +56,11 @@ export function renderRail(
 	for (const project of meta.projects) {
 		const key = projectKey(project);
 		if (project.unavailable) {
-			const warn = el('span', { class: 'warn' }, glyph('alert'));
+			const warn = el(
+				'span',
+				{ class: 'warn', 'aria-hidden': 'true', 'data-tip': missingLabel(project) },
+				glyph('alert'),
+			);
 			rows.push(
 				row(projectHref(project), project.name, active === key, warn, `${project.name}, ${missingLabel(project)}`),
 			);

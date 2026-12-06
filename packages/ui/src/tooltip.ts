@@ -43,15 +43,35 @@ const iconOnly = (node: Element): boolean =>
 	node.hasAttribute('aria-label') &&
 	!node.textContent?.trim();
 
+const carries = (node: Element): boolean => node.hasAttribute('data-tip') || iconOnly(node);
+
 /** The nearest element in the event's path that carries a tip, crossing shadow roots. */
 function tipTarget(event: Event): Element | undefined {
 	for (const node of event.composedPath()) {
 		if (!(node instanceof Element)) continue;
 		if (node.hasAttribute('data-tip-off')) return undefined;
-		if (node.hasAttribute('data-tip') || iconOnly(node)) return node;
+		if (carries(node)) return node;
 		if (node === document.body) return undefined;
 	}
 	return undefined;
+}
+
+/** The same walk from a focused element up through its ancestors and shadow hosts. */
+function tipFrom(start: Element | null): Element | undefined {
+	let node: Element | null = start;
+	while (node && node !== document.body) {
+		if (node.hasAttribute('data-tip-off')) return undefined;
+		if (carries(node)) return node;
+		node = node.parentElement ?? ((node.getRootNode() as ShadowRoot).host || null);
+	}
+	return undefined;
+}
+
+/** Focus inside a shadow root shows on the host as document.activeElement; follow it down. */
+function deepActive(): Element | null {
+	let active = document.activeElement;
+	while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+	return active;
 }
 
 function textFor(target: Element): string {
@@ -117,31 +137,26 @@ function arm(target: Element): void {
 	timer = setTimeout(() => current === target && show(target), warm ? 0 : SHOW_DELAY);
 }
 
-/** Installs the shared listeners once per document; every component calls it on connect. */
+/**
+ * Installs the shared listeners once per document; every component calls it on connect.
+ *
+ * Pointer and focus moves BETWEEN two elements of one shadow root never reach the document as
+ * pointerover/focusin (the retargeted target equals the related target), so this follows
+ * pointermove, which always does, and reads keyboard focus after each key.
+ */
 export function installTooltips(): void {
 	if (installed || typeof document === 'undefined') return;
 	installed = true;
 	document.addEventListener(
-		'pointerover',
+		'pointermove',
 		(event) => {
 			if ((event as PointerEvent).pointerType === 'touch') return;
 			const target = tipTarget(event);
 			if (target) arm(target);
 			else if (current) hide();
 		},
-		true,
+		{ capture: true, passive: true },
 	);
-	document.addEventListener(
-		'focusin',
-		(event) => {
-			// Only focus the reader moved with Tab; a dialog or menu placing focus is not a request for a tip.
-			if (!tabbing) return;
-			const target = tipTarget(event);
-			if (target) arm(target);
-		},
-		true,
-	);
-	document.addEventListener('focusout', hide, true);
 	document.addEventListener(
 		'pointerdown',
 		() => {
@@ -154,8 +169,19 @@ export function installTooltips(): void {
 	document.addEventListener(
 		'keydown',
 		(event) => {
-			tabbing = event.key === 'Tab';
+			if (event.key === 'Tab') tabbing = true;
 			if (event.key === 'Escape' && current) hide();
+		},
+		true,
+	);
+	// Only focus the reader moved with the keyboard shows a tip; a dialog or menu placing focus does not.
+	document.addEventListener(
+		'keyup',
+		() => {
+			if (!tabbing) return;
+			const target = tipFrom(deepActive());
+			if (target) arm(target);
+			else if (current) hide();
 		},
 		true,
 	);

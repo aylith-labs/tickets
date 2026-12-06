@@ -3,6 +3,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ProjectMeta, TicketsClient, TicketsMeta, TicketWithProject } from './client';
 import { icon } from './icons';
+import { plainReason } from './plain-reason';
 import './tooltip';
 import { incidentSource } from './incident-source';
 import { type Block, type Inline, parseMarkdown, safeMediaUrl } from './markdown';
@@ -24,8 +25,34 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 type Draft = { title: string; description: string };
-/** Unsaved edits per ticket for this page's life. */
-const drafts = new Map<string, Draft>();
+const DRAFTS_KEY = 'ay-tickets:drafts';
+/** Unsaved edits per ticket, kept for this browser tab so a reload does not lose them. */
+const drafts = {
+	all(): Record<string, Draft> {
+		try {
+			return JSON.parse(sessionStorage.getItem(DRAFTS_KEY) ?? '{}') as Record<string, Draft>;
+		} catch {
+			return {};
+		}
+	},
+	save(all: Record<string, Draft>): void {
+		try {
+			sessionStorage.setItem(DRAFTS_KEY, JSON.stringify(all));
+		} catch {
+			// Storage unavailable: drafts last only until the ticket is switched.
+		}
+	},
+	get(key: string): Draft | undefined {
+		return this.all()[key];
+	},
+	set(key: string, draft: Draft): void {
+		this.save({ ...this.all(), [key]: draft });
+	},
+	delete(key: string): void {
+		const { [key]: _gone, ...rest } = this.all();
+		this.save(rest);
+	},
+};
 export const TERMINAL_KEY = 'ay-tickets:last-terminal';
 
 const STATUS_NAMES: Record<string, string> = {
@@ -92,6 +119,23 @@ export class AyTicketDetail extends LitElement {
 			:host {
 				display: block;
 				min-width: 0;
+			}
+
+			.panel {
+				container: detail / inline-size;
+			}
+
+			/* A narrow pane keeps the actions on one line: the secondary ones become icons with a tooltip. */
+			@container detail (max-width: 600px) {
+				.dact > .btn.handoff {
+					flex: none;
+					width: var(--_ctl);
+					padding: 0;
+				}
+
+				.dact > .btn.handoff .lbl {
+					display: none;
+				}
 			}
 
 			:host([docked]) {
@@ -1185,9 +1229,8 @@ export class AyTicketDetail extends LitElement {
 			label: statusName(status),
 			checked: status === ticket.status,
 		}));
+		// Copy link and Copy prompt are buttons in view; the menu keeps what is easy to press by mistake.
 		const moreItems: MenuItem[] = [
-			{ value: 'link', label: 'Copy link', disabled: !this.ticketUrl },
-			{ value: 'prompt', label: 'Copy prompt', disabled: !!this.project?.unavailable },
 			ticket.archived
 				? { value: 'unarchive', label: 'Unarchive' }
 				: { value: 'archive', label: 'Archive', danger: true },
@@ -1241,9 +1284,7 @@ export class AyTicketDetail extends LitElement {
 				.items=${moreItems}
 				@ay-pick=${(event: CustomEvent<{ value: string }>) => {
 					const { value } = event.detail;
-					if (value === 'link') void this.copyLink();
-					else if (value === 'prompt') void this.copyPrompt();
-					else if (value === 'archive') void this.setArchived(true);
+					if (value === 'archive') void this.setArchived(true);
 					else if (value === 'unarchive') void this.setArchived(false);
 				}}
 			></ay-menu>
@@ -1292,10 +1333,13 @@ export class AyTicketDetail extends LitElement {
 		const noProvider = (this.meta?.enrichProviders.length ?? 1) === 0;
 		const reasons = [
 			unavailable
-				? `Can't find the ${this.ticket.project} folder (${this.project?.unavailable}), so Launch, Copy prompt and Improve with AI are off.`
+				? `Can't find the ${this.ticket.project} tickets (${plainReason(this.project?.unavailable ?? '')}), so Launch, Copy prompt and Improve with AI are off.`
 				: '',
 			!unavailable && this.terminals.length === 0 && this.meta ? 'No terminal is set up, so Launch is off.' : '',
 			!unavailable && noProvider ? 'No AI service is set up, so Improve with AI is off.' : '',
+			!unavailable && this.ticket.archived
+				? 'This ticket is archived: unarchive it to launch it or improve it with AI.'
+				: '',
 		].filter(Boolean);
 		return html`${reasons.length ? html`<p class="why">${reasons.join(' ')}</p>` : nothing}<div class="dact">
 			<span class="split">
@@ -1330,7 +1374,7 @@ export class AyTicketDetail extends LitElement {
 			</button>
 			<button
 				class="btn handoff"
-				?disabled=${unavailable || noProvider}
+				?disabled=${unavailable || noProvider || this.ticket.archived}
 				aria-label="Improve with AI"
 				aria-busy=${this.enriching ? 'true' : 'false'}
 				@click=${this.enrich}
@@ -1442,7 +1486,7 @@ export class AyTicketDetail extends LitElement {
 				<dt>Project</dt>
 				<dd>${ticket.project}</dd>
 				<dt>Saved in</dt>
-				<dd>${this.keepsHistory ? 'Git, which keeps every earlier version' : this.project ? 'Plain files, which keep no earlier versions' : 'Unknown'}</dd>
+				<dd>${this.keepsHistory ? 'A folder that keeps every earlier version' : this.project ? 'A folder that keeps only the latest version' : 'Unknown'}</dd>
 				<dt>Created</dt>
 				<dd>${absoluteTime(ticket.created)}, ${relativeTime(ticket.created)}</dd>
 				<dt>Last change</dt>

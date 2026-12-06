@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import type { ProjectMeta, TicketsClient, TicketsMeta } from './client';
 import { icon } from './icons';
 import type { AyMenu, MenuItem } from './menu';
+import { missingText } from './plain-reason';
 import './menu';
 import { tokens } from './theme';
 
@@ -241,7 +242,7 @@ export class AyTicketForm extends LitElement {
 			value: projectId(project),
 			label: this.projectLabel(project),
 			count: project.unavailable ? undefined : (this.counts.get(projectId(project)) ?? 0),
-			warn: project.unavailable ? `Can't find this project's folder (${project.unavailable})` : undefined,
+			warn: project.unavailable ? missingText(project.unavailable) : undefined,
 			disabled: Boolean(project.unavailable),
 			checked: projectId(project) === this.chosen,
 		}));
@@ -332,7 +333,7 @@ export class AyTicketForm extends LitElement {
 		}
 		if (this.meta && !this.available.length) {
 			return html`<div class="note" role="status">
-				No available projects. Reconnect a store from a terminal with <code>tickets adopt</code>, then retry.
+				No project can take tickets right now. Point one at its folder again from a terminal with <code>tickets adopt</code>, then try again.
 				<button class="btn" type="button" @click=${() => this.loadProjects(true)}>Retry projects</button>
 			</div>`;
 		}

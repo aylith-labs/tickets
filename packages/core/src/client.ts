@@ -180,17 +180,52 @@ export class TicketsClient {
 
 	/** SSE change feed; returns a dispose function. Requires an `EventSource` global. */
 	subscribe(onChange: () => void): () => void {
-		const source = new EventSource(`${this.apiBase}/events`);
-		source.addEventListener('change', onChange);
-		// After a dropped connection the browser reconnects; changes missed meanwhile arrive as one reload.
-		let dropped = false;
-		source.addEventListener('error', () => {
-			dropped = true;
-		});
-		source.addEventListener('open', () => {
-			if (dropped) onChange();
-			dropped = false;
-		});
-		return () => source.close();
+		const url = `${this.apiBase}/events`;
+		let source: EventSource | undefined;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		// Changes made while the feed was down arrive as one reload once it is back.
+		let missed = false;
+		const open = () => {
+			const current = new EventSource(url);
+			source = current;
+			current.addEventListener('change', onChange);
+			current.addEventListener('open', () => {
+				if (missed) onChange();
+				missed = false;
+			});
+			current.addEventListener('error', () => {
+				missed = true;
+				// The browser retries a dropped feed itself, but gives up for good on a non-200 answer (a proxy's
+				// 502 while the daemon restarts): start a new feed then.
+				if (current.readyState === EventSource.CLOSED && source === current) {
+					source = undefined;
+					retry = setTimeout(open, 5000);
+				}
+			});
+		};
+		const close = () => {
+			clearTimeout(retry);
+			source?.close();
+			source = undefined;
+		};
+		// A page kept for Back/Forward must not hold its feed open: a browser allows six connections per server,
+		// and a few cached pages holding theirs leave the page in view waiting forever for its tickets.
+		const onHide = () => {
+			if (!source) return;
+			close();
+			missed = true;
+		};
+		const onShow = () => {
+			if (!source) open();
+		};
+		open();
+		const page = typeof window === 'undefined' ? undefined : window;
+		page?.addEventListener('pagehide', onHide);
+		page?.addEventListener('pageshow', onShow);
+		return () => {
+			page?.removeEventListener('pagehide', onHide);
+			page?.removeEventListener('pageshow', onShow);
+			close();
+		};
 	}
 }

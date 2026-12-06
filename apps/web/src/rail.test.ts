@@ -37,7 +37,7 @@ test('picker rows: All projects first, zero counts shown, a missing folder gets 
 	expect(items.map((item) => item.value)).toEqual(['/', '/a', '/b', '/gone']);
 	expect(items[1]).toMatchObject({ count: 1, checked: true });
 	expect(items[2]).toMatchObject({ count: 0, checked: false });
-	expect(items[3]).toMatchObject({ count: undefined, warn: "Can't find this project's folder (repository moved)" });
+	expect(items[3]).toMatchObject({ count: undefined, warn: "Can't find this project's tickets: repository moved" });
 	expect(scopeItems(meta, undefined, '')[0]).toMatchObject({ count: undefined, checked: true });
 });
 

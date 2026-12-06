@@ -1,4 +1,4 @@
-import { type AyMenu, type ProjectMeta, TicketsClient, type TicketsMeta } from '@aylith/tickets-ui';
+import { type AyMenu, type ProjectMeta, plainReason, TicketsClient, type TicketsMeta } from '@aylith/tickets-ui';
 import { el, glyph } from './dom';
 import { attachPopover } from './popover';
 import { type ProjectRoute, projectHref, projectKey, resolveProjectRoute } from './project-route';
@@ -31,11 +31,15 @@ const projectAbout = (project: ProjectMeta): Node => {
 		['Saved in', location.scope === 'central' ? 'The shared tickets folder' : "The project's own folder"],
 		['Keeps history', git ? 'Yes, every change can be undone' : 'No, only the latest version is kept'],
 		[
-			'Sync to remote',
-			git ? `${location.pushEnabled ? 'On' : 'Off'}${location.remote ? `, to ${location.remote}` : ''}` : undefined,
+			'Backed up online',
+			git
+				? location.pushEnabled
+					? `Yes${location.remote ? `, to ${location.remote}` : ''}`
+					: 'No, only on this computer'
+				: undefined,
 		],
 		['Folder', code(location.dataDir)],
-		['Problem', project.unavailable ? `Can't find this folder (${project.unavailable})` : undefined],
+		['Problem', project.unavailable ? `Can't find it: ${plainReason(project.unavailable)}` : undefined],
 	]);
 };
 
@@ -44,7 +48,10 @@ const pageAbout = (meta: TicketsMeta | null): Node =>
 	meta
 		? details('Where these tickets come from', [
 				['Shared tickets folder', code(meta.storeRoots.store)],
-				['Project ticket copies', code(meta.storeRoots.worktrees)],
+				[
+					'Projects that keep their own tickets',
+					meta.storeRoots.worktrees !== meta.storeRoots.store ? code(meta.storeRoots.worktrees) : undefined,
+				],
 				['Updates', 'Live: the list changes as soon as any ticket does'],
 			])
 		: details('Where these tickets come from', [['Tickets service', "Didn't answer"]]);

@@ -23,6 +23,18 @@ export const DEFAULT_VIEW: ViewState = {
 };
 
 const STORAGE_KEY = 'ay-tickets:view-state';
+
+/**
+ * What a link may inherit from storage: how the reader likes to look at a list. What decides WHICH tickets
+ * are shown (search, the Open/Done/Archived choice, filters) comes from the address alone, so a link
+ * always shows what its address says.
+ */
+export const preferencesOnly = (state: ViewState): ViewState => ({
+	...DEFAULT_VIEW,
+	view: state.view,
+	group: state.group,
+	sort: state.sort,
+});
 const LEGACY_VIEW_KEY = 'ay-tickets:view';
 const SHOWS = ['open', 'done', 'archived', 'all'] as const;
 const GROUPS = ['status', 'project', 'none'] as const;

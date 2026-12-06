@@ -18,7 +18,7 @@ import {
 	statusName,
 } from './ticket-card';
 import { linkedTicket, ticketProjectKey } from './ticket-selection';
-import { readStoredView, storeView, type ViewState, viewFromUrl, writeViewToUrl } from './view-state';
+import { preferencesOnly, readStoredView, storeView, type ViewState, viewFromUrl, writeViewToUrl } from './view-state';
 import './dialog';
 import './menu';
 import './ticket-card';
@@ -39,7 +39,7 @@ const SORT_LABELS: Record<ViewState['sort'], string> = {
 };
 
 const WIDE_BREAKPOINT = 1100;
-const NARROW_LIST = 720;
+const NARROW_LIST = 880;
 const TINY_LIST = 560;
 const COUNT_IN_TOOLBAR_FROM = 1040;
 const DEFAULT_DETAIL_WIDTH = 520;
@@ -261,6 +261,13 @@ export class AyTicketList extends LitElement {
 				display: inline-flex;
 				align-items: center;
 				gap: 6px;
+			}
+
+			@media (pointer: coarse) {
+				.seg button {
+					min-width: 44px;
+					justify-content: center;
+				}
 			}
 
 			.seg button + button {
@@ -959,6 +966,7 @@ export class AyTicketList extends LitElement {
 			}
 
 			.main.narrow .search {
+				flex-basis: 110px;
 				min-width: 110px;
 			}
 
@@ -1057,7 +1065,7 @@ export class AyTicketList extends LitElement {
 		super.connectedCallback();
 		if (this.urlState) {
 			// A link carries its own search; an old search kept in storage would hide its tickets.
-			this.view = viewFromUrl(location.search, { ...readStoredView(), q: '' });
+			this.view = viewFromUrl(location.search, preferencesOnly(readStoredView()));
 			window.addEventListener('popstate', this.onPopState);
 			if (!this.ticketId) this.ticketId = new URLSearchParams(location.search).get('ticket') ?? '';
 		}
@@ -1230,13 +1238,19 @@ export class AyTicketList extends LitElement {
 	// ---------- lifecycle ----------
 
 	protected willUpdate(changed: PropertyValues): void {
-		if (changed.has('project') && changed.get('project') !== undefined) {
+		if (changed.has('project') && this.hasUpdated) {
 			// Another project's rows, counts and selection must never show under this project's name.
 			this.tickets = [];
 			this.hasRead = false;
 			this.loadError = '';
 			this.selected = undefined;
 			this.linkedClosed = false;
+			// A search was typed for the project being left; carried over it would silently hide this one's tickets.
+			if (this.view.q) {
+				this.view = { ...this.view, q: '' };
+				this.persist();
+			}
+			void this.refresh();
 		}
 		if (changed.has('ticketId') && changed.get('ticketId') !== undefined) {
 			this.linkedClosed = false;
@@ -1263,7 +1277,6 @@ export class AyTicketList extends LitElement {
 				}),
 			);
 		}
-		if (changed.has('project') && changed.get('project') !== undefined) void this.refresh();
 		if (changed.has('selected') && this.selected) {
 			const before = changed.get('selected') as TicketWithProject | undefined;
 			if (!before || cardKey(before) !== cardKey(this.selected)) this.revealSelected();
@@ -1360,7 +1373,7 @@ export class AyTicketList extends LitElement {
 	/** Back and Forward restore the ticket the address names. */
 	private readonly onPopState = () => {
 		const params = new URLSearchParams(location.search);
-		this.view = viewFromUrl(location.search, { ...this.view, q: '' });
+		this.view = viewFromUrl(location.search, preferencesOnly(this.view));
 		this.selected = undefined;
 		this.linkedClosed = false;
 		this.ticketId = params.get('ticket') ?? '';
@@ -1751,7 +1764,7 @@ export class AyTicketList extends LitElement {
 					<input
 						class="q"
 						type="search"
-						placeholder="Search tickets"
+						placeholder=${this.narrow ? 'Search' : 'Search tickets'}
 						aria-label="Search tickets"
 						autocomplete="off"
 						.value=${this.view.q}
