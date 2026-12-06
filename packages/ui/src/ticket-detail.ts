@@ -1,155 +1,528 @@
 import type { TicketRevision } from '@aylith/tickets-core';
-import { css, html, LitElement } from 'lit';
+import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { TicketsClient, TicketsMeta, TicketWithProject } from './client';
+import type { ProjectMeta, TicketsClient, TicketsMeta, TicketWithProject } from './client';
+import { icon } from './icons';
 import { incidentSource } from './incident-source';
+import { type Block, type Inline, parseMarkdown } from './markdown';
+import type { AyMenu, MenuItem } from './menu';
 import { tokens } from './theme';
 import { ticketProjectKey } from './ticket-selection';
-import './status-chip';
+import './menu';
+
+type Tab = 'details' | 'prompt' | 'media' | 'history';
+
+/** `ay-notify` detail; a host that renders `action` itself calls `preventDefault()` so the pane shows no copy. */
+export type NotifyDetail = { message: string; action?: { label: string; run: () => void } };
+
+const TABS: { id: Tab; label: string }[] = [
+	{ id: 'details', label: 'Details' },
+	{ id: 'prompt', label: 'Prompt' },
+	{ id: 'media', label: 'Media' },
+	{ id: 'history', label: 'History' },
+];
+
+const TAB_KEY = 'ay-tickets:detail-tab';
+export const TERMINAL_KEY = 'ay-tickets:last-terminal';
+
+const STATUS_NAMES: Record<string, string> = {
+	todo: 'To do',
+	in_progress: 'In progress',
+	in_review: 'In review',
+	done: 'Done',
+};
+
+export const statusName = (status: string): string =>
+	STATUS_NAMES[status] ?? status.replace(/_/g, ' ').replace(/^./, (first) => first.toUpperCase());
+
+const statusDot = (status: string): string =>
+	`--dot: var(--_status-${status.replace(/[^a-z_]/gi, '')}, var(--_status-todo))`;
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function absoluteTime(iso: string): string {
+	const date = new Date(iso);
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${WEEKDAYS[date.getDay()]} ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function relativeTime(iso: string, now = Date.now()): string {
+	const seconds = (now - new Date(iso).getTime()) / 1000;
+	if (seconds < 60) return 'just now';
+	const minutes = seconds / 60;
+	if (minutes < 60) return `${Math.round(minutes)} min ago`;
+	const hours = minutes / 60;
+	if (hours < 24) return `${Math.round(hours)} h ago`;
+	const days = hours / 24;
+	if (days < 2) return 'yesterday';
+	if (days < 14) return `${Math.round(days)} days ago`;
+	return `${Math.round(days / 7)} weeks ago`;
+}
+
+/** Readable text for the adapters' commit messages. */
+export function revisionText(message: string): string {
+	if (/^Create ticket /.test(message)) return 'Created';
+	if (/^Enrich ticket /.test(message)) return 'Rewritten by AI';
+	if (/^Archive ticket /.test(message)) return 'Archived';
+	if (/^Restore ticket /.test(message)) return 'Restored an earlier version';
+	const moved = /^Transition ticket \S+ to (\S+)$/.exec(message);
+	if (moved?.[1]) return `Moved to ${statusName(moved[1])}`;
+	if (/^Update ticket /.test(message)) return 'Edited';
+	return message;
+}
+
+const isEnrich = (revision: TicketRevision | undefined, id: string): boolean =>
+	revision?.message === `Enrich ticket ${id}`;
+
+/** Every label stacked in one cell so the box is as wide as the longest and never moves when the value changes. */
+const stacked = (labels: string[], current: string) =>
+	html`<span class="stack">${[...new Set([...labels, current])].map(
+		(label) =>
+			html`<span aria-hidden=${label === current ? 'false' : 'true'} class=${label === current ? '' : 'ghost'}>${label}</span>`,
+	)}</span>`;
 
 @customElement('ay-ticket-detail')
 export class AyTicketDetail extends LitElement {
 	static styles = [
 		tokens,
 		css`
-			.source-link { color: var(--_text); text-decoration: underline; text-underline-offset: 0.15em; }
-			.backdrop {
-				position: fixed;
-				inset: 0;
-				background: rgb(0 0 0 / 0.45);
-				display: flex;
-				align-items: flex-start;
-				justify-content: center;
-				padding: 2.5rem 1rem;
-				z-index: 40;
-			}
-
-			.panel {
-				width: min(46rem, 100%);
-				max-height: calc(100dvh - 5rem);
-				overflow-y: auto;
-				background: var(--_bg);
-				border: 1px solid var(--_border);
-				border-radius: calc(var(--_radius) + 4px);
-				padding: 1.25rem;
-				display: flex;
-				flex-direction: column;
-				gap: 1rem;
-			}
-
-			/* Docked: an in-flow pane — the parent splits the layout and sizes it. */
-			:host([docked]) {
+			:host {
 				display: block;
 				min-width: 0;
 			}
 
-			.panel.inline {
-				width: 100%;
-				max-height: calc(100dvh - 2rem);
+			:host([docked]) {
+				display: flex;
+				flex-direction: column;
+				height: 100%;
+				min-height: 0;
 			}
 
-			.icon-btn {
-				display: inline-flex;
-				align-items: center;
-				justify-content: center;
-				width: 2rem;
-				height: 2rem;
-				border: 1px solid var(--_border);
-				border-radius: var(--_radius);
+			.backdrop {
+				position: fixed;
+				inset: 0;
+				z-index: 40;
+				background: rgb(0 0 0 / 0.32);
+			}
+
+			.panel {
+				position: relative;
+				display: flex;
+				flex-direction: column;
+				min-height: 0;
+				min-width: 0;
 				background: var(--_surface);
+				color: var(--_text);
+				font-size: 0.875rem;
+				line-height: 1.45;
+			}
+
+			:host([docked]) .panel {
+				flex: 1;
+				height: 100%;
+			}
+
+			.panel.drawer {
+				position: fixed;
+				inset: 0 0 0 auto;
+				z-index: 41;
+				width: min(560px, 92vw);
+				border-left: 1px solid var(--_border);
+				box-shadow: var(--_shadow-pop);
+			}
+
+			.dh {
+				flex: none;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				padding: 10px 10px 6px 18px;
+			}
+
+			.crumb {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				min-width: 0;
+				font-size: 0.8125rem;
 				color: var(--_text-muted);
 			}
 
-			.icon-btn:hover {
-				background: var(--_surface-raised);
+			.crumb .name {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			.crumb b {
 				color: var(--_text);
+				font-weight: 600;
+				font-variant-numeric: tabular-nums;
 			}
 
-			.icon-btn.active {
-				color: var(--_accent);
-				border-color: color-mix(in srgb, var(--_accent) 45%, var(--_border));
+			.tag {
+				font-size: 0.6875rem;
+				color: var(--_text-muted);
+				border: 1px dashed var(--_border);
+				border-radius: 4px;
+				padding: 0 4px;
 			}
 
-			header {
+			.sp {
+				flex: 1;
+			}
+
+			.back {
+				display: none;
+			}
+
+			.btn.ghost:not(:disabled):hover {
+				background: var(--_surface-raised);
+			}
+
+			.btn.danger {
+				color: var(--_danger);
+			}
+
+			.sdot {
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				flex: none;
+				background: var(--dot, var(--_status-todo));
+			}
+
+			.stack {
+				display: inline-grid;
+				text-align: left;
+			}
+
+			.stack > span {
+				grid-area: 1 / 1;
+			}
+
+			.stack > .ghost {
+				visibility: hidden;
+			}
+
+			.dt {
+				flex: none;
+				padding: 2px 18px 10px;
+			}
+
+			h2 {
+				margin: 0;
+				font-weight: 600;
+				font-size: 1.125rem;
+				line-height: 1.3;
+				font-family: var(--_font-head);
+				letter-spacing: -0.01em;
+				overflow-wrap: anywhere;
+			}
+
+			.edit-t {
+				width: 100%;
+				font-weight: 600;
+				font-size: 1.125rem;
+				line-height: 1.3;
+				font-family: var(--_font-head);
+			}
+
+			.dact {
+				flex: none;
 				display: flex;
 				flex-wrap: wrap;
 				align-items: center;
-				gap: 0.75rem;
+				gap: 8px;
+				padding: 0 18px 12px;
 			}
 
-			header .mono {
-				flex: 1 1 14rem;
+			.split {
+				display: inline-flex;
+			}
+
+			.split > .btn:first-child {
+				border-radius: var(--_radius) 0 0 var(--_radius);
+			}
+
+			.split > .btn:last-child {
+				width: 30px;
+				padding: 0;
+				border-radius: 0 var(--_radius) var(--_radius) 0;
+				border-left: 1px solid color-mix(in srgb, var(--_accent-contrast) 35%, transparent);
+			}
+
+			.spin {
+				width: 16px;
+				height: 16px;
+				flex: none;
+				border-radius: 50%;
+				border: 2px solid currentColor;
+				border-right-color: transparent;
+				animation: spin 0.8s linear infinite;
+			}
+
+			@keyframes spin {
+				to {
+					transform: rotate(1turn);
+				}
+			}
+
+			.dtabs {
+				flex: none;
+				display: flex;
+				gap: 2px;
+				padding: 0 12px;
+				border-bottom: 1px solid var(--_border);
+				overflow-x: auto;
+			}
+
+			.dtabs button {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				height: 36px;
+				padding: 0 10px;
+				font-size: 0.84375rem;
+				color: var(--_text-muted);
+				border-bottom: 2px solid transparent;
+				white-space: nowrap;
+			}
+
+			.dtabs button:hover {
+				color: var(--_text);
+			}
+
+			.dtabs button[aria-selected='true'] {
+				color: var(--_text);
+				border-bottom-color: var(--_accent);
+				font-weight: 600;
+			}
+
+			.tl {
+				display: inline-grid;
+			}
+
+			.tl::after {
+				content: attr(data-label);
+				font-weight: 600;
+				visibility: hidden;
+				height: 0;
+				overflow: hidden;
+			}
+
+			.dtabs .c {
+				min-width: 1ch;
+				font-weight: 400;
+				color: var(--_text-muted);
+				font-variant-numeric: tabular-nums;
+			}
+
+			.dbody {
+				flex: 1;
+				min-height: 0;
+				overflow: auto;
+				padding: 14px 18px 18px;
+			}
+
+			.banner {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px 10px;
+				margin: 0 0 12px;
+				padding: 8px 10px 8px 12px;
+				border-radius: 8px;
+				border: 1px solid color-mix(in srgb, var(--_warn) 45%, var(--_border));
+				background: color-mix(in srgb, var(--_warn) 9%, var(--_surface));
+				font-size: 0.8125rem;
+			}
+
+			.banner.ok {
+				border-color: color-mix(in srgb, var(--_accent) 45%, var(--_border));
+				background: color-mix(in srgb, var(--_accent) 8%, var(--_surface));
+			}
+
+			.banner.error {
+				border-color: color-mix(in srgb, var(--_danger) 45%, var(--_border));
+				background: color-mix(in srgb, var(--_danger) 8%, var(--_surface));
+			}
+
+			.nb {
+				display: inline-flex;
+				align-items: center;
+				height: 20px;
+				padding: 0 6px;
+				border: 1px dashed var(--_warn);
+				color: var(--_warn);
+				border-radius: 5px;
+				font-size: 0.71875rem;
+				font-weight: 500;
+				white-space: nowrap;
+				flex: none;
+			}
+
+			.md-body {
+				font-size: 0.875rem;
+				line-height: 1.6;
+				overflow-wrap: anywhere;
+			}
+
+			.md-body h3,
+			.md-body h4 {
+				font-weight: 600;
+				font-size: 0.90625rem;
+				line-height: 1.3;
+				font-family: var(--_font-head);
+				margin: 14px 0 4px;
+			}
+
+			.md-body > :first-child {
+				margin-top: 0;
+			}
+
+			.md-body p,
+			.md-body ul,
+			.md-body ol,
+			.md-body blockquote {
+				margin: 0 0 8px;
+			}
+
+			.md-body ul,
+			.md-body ol {
+				padding-left: 20px;
+			}
+
+			.md-body li {
+				margin: 2px 0;
+			}
+
+			.md-body li > ul,
+			.md-body li > ol {
+				margin: 2px 0 0;
+			}
+
+			.md-body code {
+				font: 0.78125rem var(--_font-mono);
+				background: var(--_surface-raised);
+				padding: 1px 4px;
+				border-radius: 4px;
+			}
+
+			.md-body pre {
+				font: 0.78125rem / 1.5 var(--_font-mono);
+				background: var(--_surface-raised);
+				border-radius: 8px;
+				padding: 10px 12px;
+				margin: 0 0 8px;
+				overflow-x: auto;
+			}
+
+			.md-body pre code {
+				background: none;
+				padding: 0;
+			}
+
+			.md-body blockquote {
+				border-left: 3px solid var(--_border);
+				padding-left: 10px;
+				color: var(--_text-muted);
+			}
+
+			.md-body hr {
+				border: 0;
+				border-top: 1px solid var(--_border);
+				margin: 12px 0;
+			}
+
+			.md-body a,
+			.kv a {
+				color: var(--_accent);
+				text-underline-offset: 0.15em;
+			}
+
+			.muted {
+				color: var(--_text-muted);
+			}
+
+			.kv {
+				display: grid;
+				grid-template-columns: max-content 1fr;
+				gap: 6px 16px;
+				margin: 16px 0 0;
+				padding-top: 14px;
+				border-top: 1px solid var(--_border);
+				font-size: 0.8125rem;
+			}
+
+			.kv dt {
+				color: var(--_text-muted);
+			}
+
+			.kv dd {
+				margin: 0;
 				min-width: 0;
 				overflow-wrap: anywhere;
 			}
 
-			header button,
-			header select {
-				flex: 0 0 auto;
-				max-width: 100%;
-			}
-
-			h2 {
-				flex: 1;
-				margin: 0;
-				font-size: 1.05rem;
-				line-height: 1.35;
-			}
-
-			.mono {
-				font-family: var(--_font-mono);
-				font-size: 0.75rem;
-				color: var(--_text-muted);
-			}
-
-			.description {
-				white-space: pre-wrap;
-				font-size: 0.875rem;
-				line-height: 1.55;
-				background: var(--_surface);
-				border: 1px solid var(--_border);
-				border-radius: var(--_radius);
-				padding: 0.85rem;
-				margin: 0;
-			}
-
-			.description:empty::before {
-				content: 'No description.';
-				color: var(--_text-muted);
-			}
-
-			.edit-grid {
-				display: flex;
-				flex-direction: column;
-				gap: 0.5rem;
-			}
-
-			.edit-grid textarea {
-				min-height: 10rem;
+			.edit-d {
+				width: 100%;
+				min-height: 260px;
+				padding: 10px;
+				font: 0.8125rem / 1.55 var(--_font-mono);
 				resize: vertical;
 			}
 
-			.section-title {
-				font-size: 0.75rem;
-				font-weight: 600;
-				text-transform: uppercase;
-				letter-spacing: 0.05em;
+			.ptools {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin: 0 0 10px;
+				font-size: 0.78125rem;
 				color: var(--_text-muted);
-				margin: 0 0 0.5rem;
 			}
 
-			.gallery {
+			.prompt {
+				white-space: pre-wrap;
+				font: 0.78125rem / 1.55 var(--_font-mono);
+				background: var(--_surface-raised);
+				border-radius: 8px;
+				padding: 12px;
+				margin: 0;
+				overflow-wrap: anywhere;
+				min-height: 8rem;
+			}
+
+			.media {
 				display: grid;
-				grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-				gap: 0.75rem;
+				grid-template-columns: 1fr 1fr;
+				gap: 12px;
+			}
+
+			.media h4 {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				margin: 0 0 8px;
+				font-size: 0.8125rem;
+				font-weight: 600;
+			}
+
+			.media h4 .muted {
+				font-weight: 400;
+				font-variant-numeric: tabular-nums;
+			}
+
+			.other {
+				margin-top: 12px;
 			}
 
 			figure {
-				margin: 0;
+				margin: 0 0 8px;
 				border: 1px solid var(--_border);
-				border-radius: var(--_radius);
+				border-radius: 8px;
 				overflow: hidden;
-				background: var(--_surface);
+				background: var(--_surface-raised);
 			}
 
 			figure img,
@@ -162,69 +535,216 @@ export class AyTicketDetail extends LitElement {
 			}
 
 			figcaption {
-				display: flex;
-				justify-content: space-between;
-				gap: 0.5rem;
 				font-size: 0.75rem;
 				color: var(--_text-muted);
-				padding: 0.4rem 0.6rem;
-			}
-
-			.kind {
-				font-weight: 600;
-				text-transform: uppercase;
-				letter-spacing: 0.04em;
-			}
-
-			.revisions {
-				display: flex;
-				flex-direction: column;
-				gap: 0.35rem;
-			}
-
-			.revision {
-				display: flex;
-				align-items: center;
-				gap: 0.75rem;
-				font-size: 0.8125rem;
-				padding: 0.35rem 0.5rem;
-				border: 1px solid var(--_border);
-				border-radius: var(--_radius);
+				padding: 5px 8px;
 				background: var(--_surface);
 			}
 
-			.revision .message {
-				flex: 1;
+			.none {
+				font-size: 0.8125rem;
+				color: var(--_text-muted);
+				padding: 18px 10px;
+				text-align: center;
+				border: 1px dashed var(--_border);
+				border-radius: 8px;
 			}
 
-			footer {
-				display: flex;
-				gap: 0.5rem;
-				justify-content: space-between;
-			}
-
-			.danger-btn {
-				color: var(--_danger);
-				border-color: color-mix(in srgb, var(--_danger) 40%, var(--_border));
-			}
-
-			.upload-row {
+			.upl {
 				display: flex;
 				flex-wrap: wrap;
-				gap: 0.5rem;
+				align-items: center;
+				gap: 8px;
+				margin-top: 12px;
+				font-size: 0.8125rem;
+				color: var(--_text-muted);
 			}
 
 			.media-note {
-				color: var(--_text-muted);
-				font-size: 0.8125rem;
-				line-height: 1.5;
 				margin: 0;
 			}
 
 			.upload-error {
+				flex-basis: 100%;
 				color: var(--_danger);
-				font-size: 0.8125rem;
-				margin-top: 0.5rem;
+			}
+
+			.hist {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+			}
+
+			.hist li {
+				display: grid;
+				grid-template-columns: 18px minmax(0, 1fr) auto;
+				gap: 4px 10px;
+				padding: 10px 0;
+				border-bottom: 1px solid var(--_border);
+				font-size: 0.84375rem;
+				align-items: start;
+			}
+
+			.hist .dot {
+				width: 9px;
+				height: 9px;
+				margin-top: 5px;
+				border-radius: 50%;
+				background: var(--_text-muted);
+			}
+
+			.hist .ai .dot {
+				background: var(--_accent);
+			}
+
+			.hist .when {
+				font-size: 0.78125rem;
+				color: var(--_text-muted);
+			}
+
+			.hist .acts {
+				display: flex;
+				gap: 6px;
+			}
+
+			.diff {
+				grid-column: 2 / -1;
+				font-size: 0.78125rem;
+				line-height: 1.5;
+				border: 1px solid var(--_border);
+				border-radius: 8px;
+				overflow: hidden;
+			}
+
+			.diff div {
+				padding: 6px 10px;
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+
+			.diff .del {
+				background: color-mix(in srgb, var(--_danger) 10%, transparent);
+			}
+
+			.diff .add {
+				background: color-mix(in srgb, var(--_status-done) 12%, transparent);
+			}
+
+			.diff .lbl {
+				padding-bottom: 0;
+				font-weight: 600;
+				font-size: 0.71875rem;
+				color: var(--_text-muted);
+			}
+
+			.empty {
+				max-width: 440px;
+				margin: 40px auto;
+				text-align: center;
+			}
+
+			.empty h3 {
+				margin: 0 0 6px;
+				font-weight: 600;
+				font-size: 1rem;
+				line-height: 1.3;
+				font-family: var(--_font-head);
+			}
+
+			.empty p {
+				margin: 0 0 14px;
+				color: var(--_text-muted);
+			}
+
+			.toast {
+				position: absolute;
+				left: 50%;
+				bottom: 16px;
+				translate: -50% 0;
+				z-index: 5;
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				max-width: calc(100% - 24px);
+				padding: 6px 6px 6px 14px;
+				border-radius: 10px;
+				background: var(--_text);
+				color: var(--_bg);
+				font-size: 0.84375rem;
+				box-shadow: var(--_shadow-pop);
+			}
+
+			.toast .btn {
+				background: transparent;
+				color: var(--_bg);
+				border-color: color-mix(in srgb, var(--_bg) 35%, transparent);
+			}
+
+			.toast .btn:not(:disabled):hover {
+				background: color-mix(in srgb, var(--_bg) 15%, transparent);
+			}
+
+			@media (max-width: 699px) {
+				.panel.drawer {
+					width: 100%;
+					border-left: 0;
+				}
+
+				.back {
+					display: inline-flex;
+				}
+
+				.closex,
+				.crumb .tag {
+					display: none;
+				}
+
+				.dh {
+					padding: 8px 8px 4px 6px;
+				}
+
+				.dt {
+					padding: 2px 14px 8px;
+				}
+
+				.dbody {
+					padding: 12px 14px 16px;
+				}
+
+				.dact {
+					order: 10;
+					margin: 0;
+					padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+					border-top: 1px solid var(--_border);
+					background: var(--_surface);
+				}
+
+				.dact > * {
+					flex: 1;
+				}
+
+				.dact .split {
+					flex: 2;
+				}
+
+				.dact .split > .btn:first-child {
+					flex: 1;
+					min-width: 0;
+				}
+
+				.toast {
+					bottom: 76px;
+				}
+
+				.media {
+					grid-template-columns: 1fr;
+				}
+			}
+
+			@media (prefers-reduced-motion: reduce) {
+				.spin {
+					animation-duration: 2.4s;
+				}
 			}
 		`,
 	];
@@ -233,44 +753,109 @@ export class AyTicketDetail extends LitElement {
 	@property({ attribute: false }) client!: TicketsClient;
 	@property({ attribute: false }) meta?: TicketsMeta;
 
-	/** In-flow side pane (parent lays it out) instead of a centered modal. */
+	/** The parent lays the pane out and sizes it; without it the element is its own drawer over the page. */
 	@property({ type: Boolean, reflect: true }) docked = false;
 
+	@state() private tab: Tab = (localStorage.getItem(TAB_KEY) as Tab | null) ?? 'details';
 	@state() private editing = false;
-	@state() private revisions: TicketRevision[] = [];
+	@state() private revisions?: TicketRevision[];
+	@state() private prompt?: string;
+	@state() private promptError = '';
+	@state() private enriching = false;
+	@state() private enrichError = '';
+	@state() private folderRewritten = false;
+	@state() private dismissedRewrite = '';
+	@state() private terminalId = localStorage.getItem(TERMINAL_KEY) ?? '';
 	@state() private uploading = '';
 	@state() private uploadError = '';
+	@state() private diffOpen = '';
+	@state() private diff?: { from: TicketWithProject; to: TicketWithProject };
+	@state() private toast?: NotifyDetail;
+	private toastTimer?: ReturnType<typeof setTimeout>;
 
 	private readonly onKeydown = (event: KeyboardEvent) => {
-		if (event.key === 'Escape') this.close();
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (event.composedPath().some((node) => node instanceof HTMLDialogElement && node.open)) return;
+		if (this.editing) this.editing = false;
+		else this.close();
 	};
 
-	async connectedCallback(): Promise<void> {
+	connectedCallback(): void {
 		super.connectedCallback();
 		document.addEventListener('keydown', this.onKeydown);
-		await this.loadRevisions();
+		if (!TABS.some((tab) => tab.id === this.tab)) this.tab = 'details';
 	}
 
 	disconnectedCallback(): void {
 		super.disconnectedCallback();
 		document.removeEventListener('keydown', this.onKeydown);
+		clearTimeout(this.toastTimer);
 	}
 
-	/** While docked the element stays mounted across ticket switches — reload history. */
-	updated(changed: Map<string, unknown>): void {
+	/** Docked, the element stays mounted across ticket switches: reset per-ticket state and reload. */
+	willUpdate(changed: Map<string, unknown>): void {
+		if (!changed.has('ticket')) return;
 		const previous = changed.get('ticket') as TicketWithProject | undefined;
-		if (previous && (previous.id !== this.ticket.id || ticketProjectKey(previous) !== ticketProjectKey(this.ticket))) {
+		const switched = !previous || this.keyOf(previous) !== this.keyOf(this.ticket);
+		if (switched) {
 			this.editing = false;
+			this.revisions = undefined;
+			this.prompt = undefined;
+			this.promptError = '';
+			this.enrichError = '';
+			this.folderRewritten = false;
+			this.uploadError = '';
+			this.diffOpen = '';
+			this.diff = undefined;
 			void this.loadRevisions();
+			if (this.tab === 'prompt') void this.loadPrompt();
+		} else if (previous && previous.updated !== this.ticket.updated) {
+			void this.loadRevisions();
+			if (this.tab === 'prompt') void this.loadPrompt();
 		}
 	}
 
-	private toggleDock(): void {
-		this.dispatchEvent(new CustomEvent('ay-dock-toggle', { bubbles: true, composed: true }));
+	private keyOf(ticket: TicketWithProject): string {
+		return `${ticketProjectKey(ticket)}/${ticket.id}`;
+	}
+
+	private get key(): string {
+		return this.keyOf(this.ticket);
+	}
+
+	private get project(): ProjectMeta | undefined {
+		const key = ticketProjectKey(this.ticket);
+		return this.meta?.projects.find((project) => (project.id ?? project.name) === key);
+	}
+
+	/** Git stores keep revisions; folder stores keep none, so history, restore and undo do not exist there. */
+	private get keepsHistory(): boolean {
+		return this.project?.location.kind === 'git';
+	}
+
+	private get terminals(): { id: string; label: string }[] {
+		return this.meta?.terminals ?? [];
+	}
+
+	private get terminal(): { id: string; label: string } | undefined {
+		return this.terminals.find((terminal) => terminal.id === this.terminalId) ?? this.terminals[0];
 	}
 
 	private async loadRevisions(): Promise<void> {
-		this.revisions = await this.client.revisions(ticketProjectKey(this.ticket), this.ticket.id).catch(() => []);
+		const key = this.key;
+		const revisions = await this.client.revisions(ticketProjectKey(this.ticket), this.ticket.id).catch(() => []);
+		if (key === this.key) this.revisions = revisions;
+	}
+
+	private async loadPrompt(): Promise<void> {
+		const key = this.key;
+		this.promptError = '';
+		try {
+			const prompt = await this.client.prompt(ticketProjectKey(this.ticket), this.ticket.id);
+			if (key === this.key) this.prompt = prompt;
+		} catch (error) {
+			if (key === this.key) this.promptError = error instanceof Error ? error.message : 'Could not load the prompt';
+		}
 	}
 
 	private close(): void {
@@ -278,35 +863,222 @@ export class AyTicketDetail extends LitElement {
 	}
 
 	private changed(ticket: TicketWithProject): void {
-		this.ticket = ticket;
-		this.dispatchEvent(new CustomEvent('ay-changed', { bubbles: true, composed: true }));
-		void this.loadRevisions();
+		if (this.keyOf(ticket) === this.key) this.ticket = ticket;
+		this.dispatchEvent(new CustomEvent('ay-changed', { detail: { ticket }, bubbles: true, composed: true }));
 	}
 
-	private async saveEdit(event: SubmitEvent): Promise<void> {
-		event.preventDefault();
-		const data = new FormData(event.currentTarget as HTMLFormElement);
-		const updated = await this.client.patch(ticketProjectKey(this.ticket), this.ticket.id, {
-			title: String(data.get('title') ?? '').trim(),
-			description: String(data.get('description') ?? ''),
+	private notify(message: string, action?: NotifyDetail['action']): void {
+		const detail: NotifyDetail = action ? { message, action } : { message };
+		const event = new CustomEvent<NotifyDetail>('ay-notify', {
+			detail,
+			bubbles: true,
+			composed: true,
+			cancelable: true,
 		});
-		this.editing = false;
-		this.changed(updated);
+		const unhandled = this.dispatchEvent(event);
+		if (action && unhandled) {
+			clearTimeout(this.toastTimer);
+			this.toast = detail;
+			this.toastTimer = setTimeout(() => {
+				this.toast = undefined;
+			}, 6000);
+		}
 	}
 
-	private async setStatus(event: Event): Promise<void> {
-		const status = (event.currentTarget as HTMLSelectElement).value;
-		this.changed(await this.client.patch(ticketProjectKey(this.ticket), this.ticket.id, { status }));
+	private async attempt(work: () => Promise<void>): Promise<void> {
+		try {
+			await work();
+		} catch (error) {
+			this.notify(error instanceof Error ? error.message : 'That did not work. Try again.');
+		}
 	}
 
-	private async restore(ref: string): Promise<void> {
-		this.changed(await this.client.restore(ticketProjectKey(this.ticket), this.ticket.id, ref));
+	private selectTab(tab: Tab): void {
+		this.tab = tab;
+		localStorage.setItem(TAB_KEY, tab);
+		if (tab === 'prompt' && this.prompt === undefined) void this.loadPrompt();
 	}
 
-	private async archive(): Promise<void> {
-		await this.client.archive(ticketProjectKey(this.ticket), this.ticket.id);
-		this.dispatchEvent(new CustomEvent('ay-changed', { bubbles: true, composed: true }));
-		this.close();
+	private onTabKey(event: KeyboardEvent): void {
+		if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+		const index = TABS.findIndex((tab) => tab.id === this.tab);
+		const next = TABS[(index + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+		if (!next) return;
+		this.selectTab(next.id);
+		void this.updateComplete.then(() =>
+			this.renderRoot.querySelector<HTMLElement>(`[role=tab][data-tab=${next.id}]`)?.focus(),
+		);
+	}
+
+	private openMenu(event: Event, selector: string): void {
+		const menu = this.renderRoot.querySelector<AyMenu>(selector);
+		void menu?.show(event.currentTarget as HTMLElement);
+	}
+
+	private get ticketUrl(): string | undefined {
+		if (!this.ticket.projectId || !this.meta) return undefined;
+		return new URL(
+			`/${encodeURIComponent(this.ticket.projectId)}?ticket=${encodeURIComponent(this.ticket.id)}`,
+			new URL(this.meta.apiBase, location.href),
+		).href;
+	}
+
+	private async copyLink(): Promise<void> {
+		const url = this.ticketUrl;
+		if (!url) return;
+		await this.attempt(async () => {
+			await navigator.clipboard.writeText(url);
+			this.notify(`Link to #${this.ticket.id} copied.`);
+		});
+	}
+
+	private async copyPrompt(): Promise<void> {
+		const { id, status } = this.ticket;
+		await this.attempt(async () => {
+			const prompt = this.prompt ?? (await this.client.prompt(ticketProjectKey(this.ticket), id));
+			await navigator.clipboard.writeText(prompt);
+			this.notify(`Prompt for #${id} copied. The ticket stays in ${statusName(status)}.`);
+		});
+	}
+
+	private async launch(): Promise<void> {
+		const terminal = this.terminal;
+		if (!terminal) return;
+		const ticket = this.ticket;
+		await this.attempt(async () => {
+			await this.client.launch(ticketProjectKey(ticket), ticket.id, terminal.id);
+			const moved = ticket.status !== 'in_progress' && (this.meta?.statuses.includes('in_progress') ?? false);
+			this.changed(moved ? { ...ticket, status: 'in_progress' } : ticket);
+			this.notify(`Launched #${ticket.id} in ${terminal.label}${moved ? '. It moved to In progress' : ''}.`);
+		});
+	}
+
+	private chooseTerminal(id: string): void {
+		this.terminalId = id;
+		localStorage.setItem(TERMINAL_KEY, id);
+	}
+
+	private async enrich(): Promise<void> {
+		if (this.enriching) return;
+		const ticket = this.ticket;
+		const key = this.key;
+		this.enriching = true;
+		this.enrichError = '';
+		try {
+			const updated = await this.client.enrich(ticketProjectKey(ticket), ticket.id);
+			this.changed(updated);
+			if (key === this.key) {
+				this.folderRewritten = !this.keepsHistory;
+				this.dismissedRewrite = '';
+				await this.loadRevisions();
+			}
+		} catch (error) {
+			if (key === this.key) this.enrichError = error instanceof Error ? error.message : 'The AI rewrite failed';
+		} finally {
+			this.enriching = false;
+		}
+	}
+
+	private async undoRewrite(before: TicketRevision): Promise<void> {
+		const ticket = this.ticket;
+		await this.attempt(async () => {
+			const restored = await this.client.restore(ticketProjectKey(ticket), ticket.id, before.ref);
+			this.changed(restored);
+			this.notify('AI rewrite undone. The previous title and description are back.');
+		});
+	}
+
+	private async setStatus(status: string): Promise<void> {
+		const ticket = this.ticket;
+		const previous = ticket.status;
+		if (status === previous) return;
+		const project = ticketProjectKey(ticket);
+		const { client } = this;
+		await this.attempt(async () => {
+			this.changed(await client.patch(project, ticket.id, { status }));
+			this.notify(`#${ticket.id} moved to ${statusName(status)}.`, {
+				label: 'Undo',
+				run: () => void client.patch(project, ticket.id, { status: previous }).then((back) => this.changed(back)),
+			});
+		});
+	}
+
+	private async setArchived(archived: boolean): Promise<void> {
+		const ticket = this.ticket;
+		const project = ticketProjectKey(ticket);
+		const { client } = this;
+		await this.attempt(async () => {
+			this.changed(await client.patch(project, ticket.id, { archived }));
+			if (archived) {
+				this.notify(`#${ticket.id} archived.`, {
+					label: 'Undo',
+					run: () => void client.patch(project, ticket.id, { archived: false }).then((back) => this.changed(back)),
+				});
+			} else {
+				this.notify(`#${ticket.id} is back in ${ticket.status === 'done' ? 'Done' : 'Open'}.`);
+			}
+		});
+	}
+
+	private async restore(revision: TicketRevision): Promise<void> {
+		const ticket = this.ticket;
+		const head = this.revisions?.[0];
+		const project = ticketProjectKey(ticket);
+		const { client } = this;
+		await this.attempt(async () => {
+			this.changed(await client.restore(project, ticket.id, revision.ref));
+			this.notify(
+				`#${ticket.id} restored to ${absoluteTime(revision.at)}.`,
+				head
+					? {
+							label: 'Undo',
+							run: () => void client.restore(project, ticket.id, head.ref).then((back) => this.changed(back)),
+						}
+					: undefined,
+			);
+		});
+	}
+
+	private async toggleDiff(index: number): Promise<void> {
+		const revision = this.revisions?.[index];
+		const before = this.revisions?.[index + 1];
+		if (!revision || !before) return;
+		if (this.diffOpen === revision.ref) {
+			this.diffOpen = '';
+			return;
+		}
+		const key = this.key;
+		const project = ticketProjectKey(this.ticket);
+		await this.attempt(async () => {
+			const [from, to] = await Promise.all([
+				this.client.revision(project, this.ticket.id, before.ref),
+				this.client.revision(project, this.ticket.id, revision.ref),
+			]);
+			if (key !== this.key) return;
+			this.diff = { from, to };
+			this.diffOpen = revision.ref;
+		});
+	}
+
+	private startEdit(): void {
+		this.selectTab('details');
+		this.editing = true;
+		void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('.edit-t')?.focus());
+	}
+
+	private async saveEdit(): Promise<void> {
+		const title = this.renderRoot.querySelector<HTMLInputElement>('.edit-t')?.value.trim() ?? '';
+		const description = this.renderRoot.querySelector<HTMLTextAreaElement>('.edit-d')?.value ?? '';
+		if (!title) {
+			this.renderRoot.querySelector<HTMLInputElement>('.edit-t')?.focus();
+			return;
+		}
+		const ticket = this.ticket;
+		await this.attempt(async () => {
+			this.changed(await this.client.patch(ticketProjectKey(ticket), ticket.id, { title, description }));
+			this.editing = false;
+			this.notify('Changes saved.');
+		});
 	}
 
 	private get mediaUploadAvailable(): boolean {
@@ -344,181 +1116,471 @@ export class AyTicketDetail extends LitElement {
 	}
 
 	render() {
-		if (this.docked) {
-			return html`<div class="panel inline" role="region" aria-label="Ticket ${this.ticket.id}">${this.renderBody()}</div>`;
-		}
-		return html`
-			<div class="backdrop" @click=${(event: Event) => event.target === event.currentTarget && this.close()}>
-				<div class="panel" role="dialog" aria-modal="true" aria-label="Ticket ${this.ticket.id}">${this.renderBody()}</div>
+		const panel = html`<div
+			class="panel ${this.docked ? '' : 'drawer'}"
+			role=${this.docked ? 'region' : 'dialog'}
+			aria-modal=${this.docked ? nothing : 'true'}
+			aria-label="Ticket ${this.ticket.id}"
+		>
+			${this.renderHead()} ${this.renderTitle()} ${this.renderActions()} ${this.renderTabs()}
+			<div class="dbody" role="tabpanel" aria-label=${TABS.find((tab) => tab.id === this.tab)?.label ?? ''}>
+				${this.renderBody()}
 			</div>
-		`;
+			${this.toast ? this.renderToast(this.toast) : nothing}
+		</div>`;
+		if (this.docked) return panel;
+		return html`<div class="backdrop" @click=${this.close}></div>
+			${panel}`;
+	}
+
+	private renderToast(toast: NotifyDetail) {
+		return html`<div class="toast" role="status">
+			<span>${toast.message}</span>
+			${
+				toast.action
+					? html`<button
+						class="btn"
+						@click=${() => {
+							toast.action?.run();
+							this.toast = undefined;
+						}}
+					>
+						${toast.action.label}
+					</button>`
+					: nothing
+			}
+		</div>`;
+	}
+
+	private renderHead() {
+		const { ticket } = this;
+		const statuses = this.meta?.statuses ?? [ticket.status];
+		const statusItems: MenuItem[] = statuses.map((status) => ({
+			value: status,
+			label: statusName(status),
+			checked: status === ticket.status,
+		}));
+		const moreItems: MenuItem[] = [
+			{ value: 'link', label: 'Copy link', disabled: !this.ticketUrl },
+			{ value: 'prompt', label: 'Copy prompt', disabled: !!this.project?.unavailable },
+			ticket.archived
+				? { value: 'unarchive', label: 'Unarchive' }
+				: { value: 'archive', label: 'Archive', danger: true },
+			{ value: 'delete', label: 'Delete (needs backend)', disabled: true, separator: true },
+		];
+		return html`<div class="dh">
+			<button class="btn icon ghost back" aria-label="Back to the list" @click=${this.close}>${icon('chevLeft')}</button>
+			<div class="crumb">
+				<span class="name">${ticket.project}</span><b>#${ticket.id}</b>
+				${ticket.archived ? html`<span class="tag">Archived</span>` : nothing}
+			</div>
+			<button class="btn icon ghost" aria-label="Copy link to this ticket" ?disabled=${!this.ticketUrl} @click=${this.copyLink}>
+				${icon('link')}
+			</button>
+			<span class="sp"></span>
+			${
+				this.editing
+					? nothing
+					: html`<button class="btn icon ghost" aria-label="Edit title and description" @click=${this.startEdit}>
+						${icon('edit')}
+					</button>`
+			}
+			<button
+				class="btn status"
+				aria-label="Status"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				@click=${(event: Event) => this.openMenu(event, '#status-menu')}
+			>
+				<span class="sdot" style=${statusDot(ticket.status)}></span>
+				${stacked(statuses.map(statusName), statusName(ticket.status))} ${icon('chev')}
+			</button>
+			<ay-menu
+				id="status-menu"
+				heading="Status"
+				sheet
+				.items=${statusItems}
+				@ay-pick=${(event: CustomEvent<{ value: string }>) => void this.setStatus(event.detail.value)}
+			></ay-menu>
+			<button
+				class="btn icon ghost"
+				aria-label="More actions"
+				aria-haspopup="menu"
+				aria-expanded="false"
+				@click=${(event: Event) => this.openMenu(event, '#more-menu')}
+			>
+				${icon('more')}
+			</button>
+			<ay-menu
+				id="more-menu"
+				sheet
+				.items=${moreItems}
+				@ay-pick=${(event: CustomEvent<{ value: string }>) => {
+					const { value } = event.detail;
+					if (value === 'link') void this.copyLink();
+					else if (value === 'prompt') void this.copyPrompt();
+					else if (value === 'archive') void this.setArchived(true);
+					else if (value === 'unarchive') void this.setArchived(false);
+				}}
+			></ay-menu>
+			<button class="btn icon ghost closex" aria-label="Close details" @click=${this.close}>${icon('x')}</button>
+		</div>`;
+	}
+
+	private renderTitle() {
+		return html`<div class="dt">
+			${
+				this.editing
+					? html`<input
+						class="edit-t"
+						name="title"
+						aria-label="Title"
+						required
+						.value=${this.ticket.title}
+						@keydown=${(event: KeyboardEvent) => {
+							if (event.key === 'Enter') void this.saveEdit();
+						}}
+					/>`
+					: html`<h2>${this.ticket.title}</h2>`
+			}
+		</div>`;
+	}
+
+	private renderActions() {
+		if (this.editing) {
+			return html`<div class="dact">
+				<button class="btn btn-primary" @click=${this.saveEdit}>Save changes</button>
+				<button class="btn" @click=${() => {
+					this.editing = false;
+				}}>Cancel</button>
+			</div>`;
+		}
+		const unavailable = !!this.project?.unavailable;
+		const launchBlocked = unavailable || this.ticket.archived || !this.terminal;
+		const terminalLabels = this.terminals.map((terminal) => `Launch in ${terminal.label}`);
+		const terminalItems: MenuItem[] = this.terminals.map((terminal) => ({
+			value: terminal.id,
+			label: terminal.label,
+			checked: terminal.id === this.terminal?.id,
+		}));
+		const noProvider = (this.meta?.enrichProviders.length ?? 1) === 0;
+		return html`<div class="dact">
+			<span class="split">
+				<button class="btn btn-primary" ?disabled=${launchBlocked} @click=${this.launch}>
+					${icon('play')} ${stacked(terminalLabels, `Launch in ${this.terminal?.label ?? 'a terminal'}`)}
+				</button>
+				<button
+					class="btn btn-primary"
+					aria-label="Choose terminal"
+					aria-haspopup="menu"
+					aria-expanded="false"
+					?disabled=${launchBlocked}
+					@click=${(event: Event) => this.openMenu(event, '#terminal-menu')}
+				>
+					${icon('chev')}
+				</button>
+			</span>
+			<ay-menu
+				id="terminal-menu"
+				heading="Launch in (remembered)"
+				sheet
+				.items=${terminalItems}
+				@ay-pick=${(event: CustomEvent<{ value: string }>) => this.chooseTerminal(event.detail.value)}
+			></ay-menu>
+			<button class="btn" ?disabled=${unavailable} @click=${this.copyPrompt}>${icon('copy')}Copy prompt</button>
+			<button
+				class="btn"
+				?disabled=${unavailable || this.enriching || noProvider}
+				aria-busy=${this.enriching ? 'true' : 'false'}
+				@click=${this.enrich}
+			>
+				${this.enriching ? html`<span class="spin" aria-hidden="true"></span>` : icon('sparkle')}Improve with AI
+			</button>
+		</div>`;
+	}
+
+	private renderTabs() {
+		const counts: Record<Tab, number | undefined> = {
+			details: undefined,
+			prompt: undefined,
+			media: this.ticket.attachments.length,
+			history: this.keepsHistory ? this.revisions?.length : 0,
+		};
+		return html`<div class="dtabs" role="tablist" aria-label="Ticket sections" @keydown=${this.onTabKey}>
+			${TABS.map(
+				(tab) => html`<button
+					role="tab"
+					data-tab=${tab.id}
+					aria-selected=${tab.id === this.tab ? 'true' : 'false'}
+					tabindex=${tab.id === this.tab ? '0' : '-1'}
+					@click=${() => this.selectTab(tab.id)}
+				>
+					<span class="tl" data-label=${tab.label}>${tab.label}</span>
+					${tab.id === 'media' || tab.id === 'history' ? html`<span class="c">${counts[tab.id] ?? ''}</span>` : nothing}
+				</button>`,
+			)}
+		</div>`;
 	}
 
 	private renderBody() {
+		if (this.editing) {
+			return html`<textarea
+				class="edit-d"
+				name="description"
+				aria-label="Description (markdown)"
+				.value=${this.ticket.description}
+				@keydown=${(event: KeyboardEvent) => {
+					if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void this.saveEdit();
+				}}
+			></textarea>`;
+		}
+		if (this.tab === 'prompt') return this.renderPrompt();
+		if (this.tab === 'media') return this.renderMedia();
+		if (this.tab === 'history') return this.renderHistory();
+		return this.renderDetails();
+	}
+
+	private renderRewriteBanner() {
+		if (this.enrichError) {
+			return html`<div class="banner error" role="alert">
+				${icon('alert')}<span>The AI rewrite failed: ${this.enrichError}</span><span class="sp"></span>
+				<button class="btn" @click=${this.enrich}>Try again</button>
+				<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
+					this.enrichError = '';
+				}}>${icon('x')}</button>
+			</div>`;
+		}
+		if (this.folderRewritten) {
+			return html`<div class="banner ok">
+				${icon('sparkle')}<span>AI rewrote the title and description. This folder store keeps no history, so it cannot be undone.</span>
+				<span class="sp"></span>
+				<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
+					this.folderRewritten = false;
+				}}>${icon('x')}</button>
+			</div>`;
+		}
+		const [head, before] = this.revisions ?? [];
+		if (
+			!this.keepsHistory ||
+			!head ||
+			!before ||
+			!isEnrich(head, this.ticket.id) ||
+			this.dismissedRewrite === head.ref
+		) {
+			return nothing;
+		}
+		return html`<div class="banner ok">
+			${icon('sparkle')}<span>AI rewrote the title and description ${relativeTime(head.at)}.</span>
+			<span class="sp"></span>
+			<button class="btn" @click=${() => {
+				this.selectTab('history');
+				void this.toggleDiff(0);
+			}}>Show changes</button>
+			<button class="btn" @click=${() => this.undoRewrite(before)}>${icon('undo')}Undo rewrite</button>
+			<span class="nb">Preview first: needs backend</span>
+			<button class="btn icon ghost" aria-label="Dismiss" @click=${() => {
+				this.dismissedRewrite = head.ref;
+			}}>${icon('x')}</button>
+		</div>`;
+	}
+
+	private renderDetails() {
 		const { ticket } = this;
-		const ticketHref =
-			ticket.projectId && this.meta
-				? new URL(
-						`/${encodeURIComponent(ticket.projectId)}?ticket=${encodeURIComponent(ticket.id)}`,
-						new URL(this.meta.apiBase, location.href),
-					).href
-				: undefined;
-		const before = ticket.attachments.filter((attachment) => attachment.kind === 'before');
-		const after = ticket.attachments.filter((attachment) => attachment.kind === 'after');
-		const other = ticket.attachments.filter((attachment) => attachment.kind === 'other');
 		const source = incidentSource(ticket.incidentProvenance, ticket.projectId);
+		const changedAt = ticket.updated ?? ticket.created;
+		const blocks = parseMarkdown(ticket.description);
 		return html`
-					<header>
-						<span class="mono">${ticket.project} / #${ticket.id}</span>
-						${ticketHref ? html`<a class="btn" href=${ticketHref}>Open ticket link</a>` : null}
-						<select .value=${ticket.status} @change=${this.setStatus} aria-label="Status">
-							${this.meta?.statuses.map(
-								(status) =>
-									html`<option value=${status} ?selected=${status === ticket.status}>${status.replace(/_/g, ' ')}</option>`,
-							)}
-						</select>
-						<button
-							class="icon-btn ${this.docked ? 'active' : ''}"
-							aria-label=${this.docked ? 'Undock the panel' : 'Dock the panel to the side'}
-							aria-pressed=${this.docked}
-							@click=${this.toggleDock}
-						>
-							<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-								<rect x="3.75" y="4.75" width="16.5" height="14.5" rx="2"></rect>
-								<path d="M15 4.75v14.5"></path>
-							</svg>
-						</button>
-						<button class="btn" @click=${this.close}>Close</button>
-					</header>
-					${
-						source.state === 'linked'
-							? html`<div><a class="btn source-link" href=${source.href}
-						target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open source incident</a></div>`
-							: source.state === 'unsupported'
-								? html`<p>Source incident reference is unavailable or uses an unsupported format.</p>`
-								: null
-					}
-
-					${
-						this.editing
-							? html`
-								<form class="edit-grid" @submit=${this.saveEdit}>
-									<input name="title" aria-label="Title" .value=${ticket.title} required />
-									<textarea name="description" aria-label="Description" .value=${ticket.description}></textarea>
-									<div>
-										<button class="btn btn-primary" type="submit">Save</button>
-										<button class="btn" type="button" @click=${() => {
-											this.editing = false;
-										}}>Cancel</button>
-									</div>
-								</form>
-							`
-							: html`
-								<h2>${ticket.title}</h2>
-								<pre class="description">${ticket.description}</pre>
-								<div><button class="btn" @click=${() => {
-									this.editing = true;
-								}}>Edit</button></div>
-							`
-					}
-
-					${[
-						{ heading: 'Before', items: before },
-						{ heading: 'After', items: after },
-						{ heading: 'Media', items: other },
-					].map(({ heading, items }) =>
-						items.length === 0
-							? null
-							: html`
-								<section>
-									<h3 class="section-title">${heading}</h3>
-									<div class="gallery">
-										${items.map(
-											(attachment) => html`
-												<figure>
-													${
-														attachment.type === 'video'
-															? html`<video src=${attachment.url} controls preload="metadata"></video>`
-															: html`<a href=${attachment.url} target="_blank" rel="noreferrer"
-																><img src=${attachment.url} alt=${attachment.label ?? attachment.kind} loading="lazy"
-															/></a>`
-													}
-													<figcaption>
-														<span class="kind">${attachment.kind}</span>
-														${attachment.label ? html`<span>${attachment.label}</span>` : null}
-													</figcaption>
-												</figure>
-											`,
-										)}
-									</div>
-								</section>
-							`,
-					)}
-
-					${
-						this.revisions.length > 1
-							? html`
-								<section>
-									<h3 class="section-title">History</h3>
-									<div class="revisions">
-										${this.revisions.map(
-											(revision, index) => html`
-												<div class="revision">
-													<span class="mono">${revision.ref.slice(0, 8)}</span>
-													<span class="message">${revision.message}</span>
-													<span class="mono">${new Date(revision.at).toLocaleString()}</span>
-													${
-														index === 0
-															? html`<span class="mono">current</span>`
-															: html`<button class="btn" @click=${() => this.restore(revision.ref)}>Restore</button>`
-													}
-												</div>
-											`,
-										)}
-									</div>
-								</section>
-							`
-							: null
-					}
-
-					<section>
-						<h3 class="section-title">Evidence</h3>
-						${
-							this.mediaUploadAvailable
-								? html`
-									<div class="upload-row">
-										${(['before', 'after'] as const).map(
-											(kind) => html`
-												<button
-													class="btn"
-													type="button"
-													?disabled=${this.uploading.length > 0}
-													@click=${() => this.chooseMedia(kind)}
-												>
-													${this.uploading === kind ? 'Uploading…' : `Add ${kind} media`}
-												</button>
-												<input
-													id=${`media-${kind}`}
-													type="file"
-													accept="image/*,video/*"
-													hidden
-													?disabled=${this.uploading.length > 0}
-													@change=${(event: Event) => this.upload(event, kind)}
-												/>
-											`,
-										)}
-									</div>
-									${this.uploadError ? html`<div class="upload-error" role="status">${this.uploadError}</div>` : null}
-								`
-								: html`<p class="media-note">${this.mediaUploadReason}</p>`
-						}
-					</section>
-
-					<footer>
-						<button class="btn danger-btn" @click=${this.archive} ?disabled=${ticket.archived}>
-							${ticket.archived ? 'Archived' : 'Archive'}
-						</button>
-					</footer>
+			${
+				ticket.archived
+					? html`<div class="banner">
+						${icon('archive')}<span>Archived. It is hidden from Open and Done.</span><span class="sp"></span>
+						<button class="btn" @click=${() => this.setArchived(false)}>Unarchive</button>
+					</div>`
+					: nothing
+			}
+			${this.renderRewriteBanner()}
+			<div class="md-body">${blocks.length ? blocks.map((block) => this.renderBlock(block)) : html`<p class="muted">No description yet.</p>`}</div>
+			<dl class="kv">
+				<dt>Project</dt>
+				<dd>${ticket.project}</dd>
+				<dt>Store</dt>
+				<dd>${this.keepsHistory ? 'Git, keeps every revision' : this.project ? 'Folder, keeps no history' : 'Unknown'}</dd>
+				<dt>Created</dt>
+				<dd>${absoluteTime(ticket.created)}, ${relativeTime(ticket.created)}</dd>
+				<dt>Last change</dt>
+				<dd>${absoluteTime(changedAt)}, ${relativeTime(changedAt)}</dd>
+				${
+					ticket.status === 'in_progress'
+						? html`<dt>Agent</dt>
+							<dd>Launched; whether it is still running <span class="nb">needs backend</span></dd>`
+						: nothing
+				}
+				${
+					source.state === 'linked'
+						? html`<dt>Source incident</dt>
+							<dd><a href=${source.href} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open in the incident hub</a></dd>`
+						: source.state === 'unsupported'
+							? html`<dt>Source incident</dt>
+								<dd>Reference in an unsupported format</dd>`
+							: nothing
+				}
+			</dl>
 		`;
+	}
+
+	private renderInline(nodes: Inline[]): (TemplateResult | string)[] {
+		return nodes.map((node) => {
+			if (node.kind === 'text') return node.text;
+			if (node.kind === 'code') return html`<code>${node.text}</code>`;
+			if (node.kind === 'strong') return html`<strong>${this.renderInline(node.children)}</strong>`;
+			if (node.kind === 'em') return html`<em>${this.renderInline(node.children)}</em>`;
+			return html`<a href=${node.href} target="_blank" rel="noopener noreferrer">${this.renderInline(node.children)}</a>`;
+		});
+	}
+
+	private renderBlock(block: Block): TemplateResult {
+		switch (block.kind) {
+			case 'heading':
+				return block.level <= 2
+					? html`<h3>${this.renderInline(block.children)}</h3>`
+					: html`<h4>${this.renderInline(block.children)}</h4>`;
+			case 'paragraph':
+				return html`<p>${this.renderInline(block.children)}</p>`;
+			case 'code':
+				return html`<pre><code>${block.text}</code></pre>`;
+			case 'quote':
+				return html`<blockquote>${block.children.map((child) => this.renderBlock(child))}</blockquote>`;
+			case 'rule':
+				return html`<hr />`;
+			case 'list': {
+				const items = block.items.map(
+					(item) =>
+						html`<li>${this.renderInline(item.children)}${item.sublist ? this.renderBlock(item.sublist) : nothing}</li>`,
+				);
+				return block.ordered ? html`<ol>${items}</ol>` : html`<ul>${items}</ul>`;
+			}
+		}
+	}
+
+	private renderPrompt() {
+		return html`<div class="ptools">
+				<span>What the agent receives. Launch and Copy prompt both send exactly this.</span><span class="sp"></span>
+				<button class="btn" ?disabled=${this.prompt === undefined} @click=${this.copyPrompt}>${icon('copy')}Copy</button>
+			</div>
+			${
+				this.promptError
+					? html`<div class="banner error" role="alert">
+						${icon('alert')}<span>Could not load the prompt: ${this.promptError}</span><span class="sp"></span>
+						<button class="btn" @click=${this.loadPrompt}>Retry</button>
+					</div>`
+					: html`<pre class="prompt" aria-busy=${this.prompt === undefined ? 'true' : 'false'}>${this.prompt ?? ''}</pre>`
+			}`;
+	}
+
+	private renderMedia() {
+		const attachments = this.ticket.attachments;
+		const column = (kind: 'before' | 'after' | 'other', label: string) => {
+			const items = attachments.filter((attachment) => attachment.kind === kind);
+			return html`<div class=${kind === 'other' ? 'other' : ''}>
+				<h4>${label}<span class="muted">${items.length}</span></h4>
+				${
+					items.length
+						? items.map(
+								(attachment) => html`<figure>
+									${
+										attachment.type === 'video'
+											? html`<video src=${attachment.url} controls preload="metadata"></video>`
+											: html`<a href=${attachment.url} target="_blank" rel="noreferrer"
+												><img src=${attachment.url} alt=${attachment.label ?? label} loading="lazy"
+											/></a>`
+									}
+									<figcaption>${attachment.label ?? label}</figcaption>
+								</figure>`,
+							)
+						: html`<div class="none">No ${label.toLowerCase()} capture yet</div>`
+				}
+			</div>`;
+		};
+		const available = this.mediaUploadAvailable;
+		return html`<div class="media">${column('before', 'Before')}${column('after', 'After')}</div>
+			${attachments.some((attachment) => attachment.kind === 'other') ? column('other', 'Media') : nothing}
+			<div class="upl">
+				${(['before', 'after'] as const).map(
+					(kind) => html`<button
+							class="btn"
+							type="button"
+							aria-label="Add ${kind} media"
+							aria-busy=${this.uploading === kind ? 'true' : 'false'}
+							?disabled=${!available || this.uploading.length > 0}
+							@click=${() => this.chooseMedia(kind)}
+						>
+							${this.uploading === kind ? html`<span class="spin" aria-hidden="true"></span>` : icon('upload')}Add ${kind}
+						</button>
+						${
+							available
+								? html`<input
+									id=${`media-${kind}`}
+									type="file"
+									accept="image/*,video/*"
+									hidden
+									@change=${(event: Event) => this.upload(event, kind)}
+								/>`
+								: nothing
+						}`,
+				)}
+				${available ? nothing : html`<p class="media-note">${this.mediaUploadReason}</p>`}
+				${this.uploadError ? html`<div class="upload-error" role="status">${this.uploadError}</div>` : nothing}
+			</div>`;
+	}
+
+	private renderHistory() {
+		if (!this.keepsHistory) {
+			return html`<div class="empty">
+				<h3>No history for this store</h3>
+				<p>Folder stores keep no revisions, so restore and undo are unavailable.</p>
+				<span class="nb">needs backend</span>
+			</div>`;
+		}
+		if (!this.revisions) return html`<p class="muted" aria-busy="true">Reading history…</p>`;
+		if (!this.revisions.length) {
+			return html`<div class="empty"><h3>No revisions yet</h3><p>Changes to this ticket will be listed here.</p></div>`;
+		}
+		return html`<ul class="hist">
+			${this.revisions.map((revision, index) => {
+				const ai = isEnrich(revision, this.ticket.id);
+				const open = this.diffOpen === revision.ref && this.diff;
+				return html`<li class=${ai ? 'ai' : ''}>
+					<span class="dot"></span>
+					<div>
+						<div>${revisionText(revision.message)}</div>
+						<div class="when">${absoluteTime(revision.at)}, ${relativeTime(revision.at)}</div>
+					</div>
+					<div class="acts">
+						${
+							ai && this.revisions?.[index + 1]
+								? html`<button class="btn" aria-expanded=${open ? 'true' : 'false'} @click=${() => this.toggleDiff(index)}>
+									${open ? 'Hide changes' : 'Show changes'}
+								</button>`
+								: nothing
+						}
+						${
+							index === 0
+								? html`<span class="when">Current</span>`
+								: html`<button class="btn" @click=${() => this.restore(revision)}>Restore</button>`
+						}
+					</div>
+					${
+						open && this.diff
+							? html`<div class="diff">
+								<div class="lbl">Before</div>
+								<div class="del">${this.diff.from.title}\n\n${this.diff.from.description}</div>
+								<div class="lbl">After</div>
+								<div class="add">${this.diff.to.title}\n\n${this.diff.to.description}</div>
+							</div>`
+							: nothing
+					}
+				</li>`;
+			})}
+		</ul>`;
 	}
 }
