@@ -101,6 +101,7 @@ export const writeViewToUrl = (state: ViewState, ticket: string | null, push = f
 	put('media', '1', !state.media);
 	put('ticket', ticket ?? '', !ticket);
 	if (url.href === window.location.href) return;
-	if (push) history.pushState(null, '', url);
+	// The entry that opened a ticket is marked, so closing it can step back instead of adding another entry.
+	if (push) history.pushState(ticket ? { ayTicketOpened: true } : null, '', url);
 	else history.replaceState(history.state, '', url);
 };

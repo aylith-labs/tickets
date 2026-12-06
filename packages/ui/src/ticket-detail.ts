@@ -1082,6 +1082,8 @@ export class AyTicketDetail extends LitElement {
 		const { client } = this;
 		await this.attempt(async () => {
 			this.changed(await client.patch(project, ticket.id, { archived }));
+			// The Unarchive button just pressed is gone; focus moves to the menu that holds the opposite action.
+			void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.more-btn')?.focus());
 			if (archived) {
 				this.notify(`#${ticket.id} archived.`, {
 					label: 'Undo',
@@ -1270,7 +1272,7 @@ export class AyTicketDetail extends LitElement {
 				@ay-pick=${(event: CustomEvent<{ value: string }>) => void this.setStatus(event.detail.value)}
 			></ay-menu>
 			<button
-				class="btn icon ghost"
+				class="btn icon ghost more-btn"
 				aria-label="More actions"
 				aria-haspopup="menu"
 				aria-expanded="false"

@@ -9,10 +9,8 @@ import { type AyMenu, type MenuItem, SHEET_BREAKPOINT } from './menu';
 import { tokens } from './theme';
 import {
 	type AyTicketCard,
-	enrichUndoTarget,
 	lastChange,
 	type NotifyDetail,
-	noUndoReason,
 	rowColumns,
 	STATUS_ORDER,
 	statusColor,
@@ -464,6 +462,9 @@ export class AyTicketList extends LitElement {
 				min-height: 0;
 				overflow: auto;
 				scroll-padding-top: 40px;
+				/* The last row can scroll clear of a toast. */
+				scroll-padding-bottom: 72px;
+				padding-bottom: 72px;
 				position: relative;
 			}
 
@@ -1412,6 +1413,14 @@ export class AyTicketList extends LitElement {
 		const before = this.selected;
 		this.linkedClosed = true;
 		this.selected = ticket;
+		// Closing a ticket that opening put in history steps back, so the phone's back gesture afterwards
+		// leaves the page instead of reopening it.
+		if (!ticket && before && this.urlState && history.state?.ayTicketOpened) {
+			storeView(this.view);
+			history.back();
+			void this.updateComplete.then(() => this.focusCard(before));
+			return;
+		}
 		this.persist(!before !== !ticket);
 		if (!ticket && before) void this.updateComplete.then(() => this.focusCard(before));
 	}
@@ -1465,12 +1474,15 @@ export class AyTicketList extends LitElement {
 
 	private toastReturn?: HTMLElement;
 
-	private async runToastAction(): Promise<void> {
+	/** `fromKey`: run by its shortcut, so focus is wherever the reader put it and stays there. */
+	private async runToastAction(fromKey = false): Promise<void> {
 		const action = this.toast?.action;
+		const active = fromKey ? deepActiveElement() : null;
 		this.toast = undefined;
 		try {
 			await action?.run();
 			await this.updateComplete;
+			if (active?.isConnected && active !== document.body) return;
 			this.returnFocusAfterToast();
 		} catch (error) {
 			this.showToast({
@@ -1495,7 +1507,7 @@ export class AyTicketList extends LitElement {
 		const target = event.composedPath()[0] as HTMLElement | undefined;
 		if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
 		event.preventDefault();
-		void this.runToastAction();
+		void this.runToastAction(true);
 	};
 
 	/** A toast with an action stays long enough to reach it, and never leaves while pointed at or focused. */
@@ -1530,22 +1542,8 @@ export class AyTicketList extends LitElement {
 						await this.client.enrich(project, ticket.id);
 						await this.refresh();
 						this.announceChange();
-						const target = await enrichUndoTarget(this.client, project, ticket.id);
-						this.showToast(
-							target
-								? {
-										message: `AI rewrote #${ticket.id}.`,
-										action: {
-											label: 'Undo',
-											run: async () => {
-												await this.client.restore(project, ticket.id, target.ref);
-												await this.refresh();
-												this.announceChange();
-											},
-										},
-									}
-								: { message: `AI rewrote #${ticket.id}. ${noUndoReason(this.meta, ticketProjectKey(ticket))}` },
-						);
+						// The open details report the rewrite, with its Undo; a toast saying it again would offer a second Undo.
+						if (this.toast?.message.startsWith('Improving')) this.toast = undefined;
 					} catch (error) {
 						this.showToast({ message: error instanceof Error ? error.message : 'Could not improve the ticket.' });
 					}
@@ -2195,6 +2193,8 @@ export class AyTicketList extends LitElement {
 		const selected = this.selected;
 		// While a toast reports the change that moved it ("#0020 is back in Open."), the banner would say it twice.
 		if (!selected || this.toast || this.view.view !== 'list' || this.visible.includes(selected)) return nothing;
+		// The open details already say an archived ticket is archived, with Unarchive beside it.
+		if (selected.archived && this.view.show !== 'archived') return nothing;
 		const where: Show = selected.archived ? 'archived' : this.matchesShow(selected, 'open') ? 'open' : 'done';
 		const [message, label, change] = !this.matchesShow(selected, this.view.show)
 			? [
@@ -2207,7 +2207,16 @@ export class AyTicketList extends LitElement {
 				: [`#${selected.id} is hidden by the filters.`, 'Remove filters', { q: '', projects: [], media: false }];
 		return html`<div class="banner" role="status">
 			${icon('alert')}<span>${message}</span><span class="sp"></span>
-			<button class="btn sm" @click=${() => this.setView(change as Partial<ViewState>)}>${label}</button>
+			<button
+				class="btn sm"
+				@click=${async () => {
+					this.setView(change as Partial<ViewState>);
+					await this.updateComplete;
+					this.focusCard(selected);
+				}}
+			>
+				${label}
+			</button>
 		</div>`;
 	}
 
