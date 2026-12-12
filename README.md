@@ -78,12 +78,12 @@ of all five locally packed0.1.4 archives also verified the installed browser UI:
 folder-backed creation, title/description editing, API retrieval, a daemon
 restart using the umbrella Bun export, and the same edited ticket opening by
 deep link. The source was `55496af6`; retained local prepare/browser receipts are
-under `/home/stevenp/tickets-proof.vYtzfb/tickets-package-proof-VS8Dav/`.
+under `/home/user/tickets-proof.vYtzfb/tickets-package-proof-VS8Dav/`.
 The installed server and umbrella archive SHA-256 hashes were
 `29d30907898f698fd546e909916cdf0e2766d970a2b22a125858b10c1a5f0a37`
 and `58c33a776e75ec3d99ada16e9a3c3eab511fa7f818326d5cf760efee152439d1`.
 The Linux proof uses a fresh task-owned profile/store and system Chromium; it is
-not a published-registry installation, Steve's existing store, real-user
+not a published-registry installation, an existing owner store, real-user
 onboarding, the TUI, Git storage, remote access or a security assessment. The
 daemon remains auth-less and should stay local. These repairs have **not** been published. Build with
 `bun run build` before packing; `bun run build:web` also refreshes both the

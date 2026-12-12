@@ -43,6 +43,6 @@ captions, or posters. All new assets, media provenance, publication, and live re
 ## Product and release gates
 
 The next high-value behavior is create → open the created ticket automatically, followed by its
-stable link. Implement and test it at the agreed browser UI seam after Steven's `/tdd` seam answer.
+stable link. Implement and test it at the agreed browser UI seam after the `/tdd` seam answer.
 Keep source-only behavior separate from 0.1.3 package claims. Do not expose the auth-less daemon
 to untrusted networks or treat media publishing as available without configured publisher access.

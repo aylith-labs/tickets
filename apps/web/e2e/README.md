@@ -5,7 +5,7 @@ must already contain its contract package and built `apps/remote/dist`; this
 harness never rebuilds or writes the remote. Use an installed Playwright Chromium.
 
 ```powershell
-$env:PATH='C:/Users/steve/Documents/Codex/2026-09-07/realtime-voice-chat/work/dashcam-runtime/bun-windows-x64;C:/Users/steve/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin;'+$env:PATH
+$env:PATH='C:/Users/user/Documents/Codex/2026-09-07/realtime-voice-chat/work/dashcam-runtime/bun-windows-x64;C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin;'+$env:PATH
 bun install --ignore-scripts --frozen-lockfile
 bun run build:web
 bun run typecheck
