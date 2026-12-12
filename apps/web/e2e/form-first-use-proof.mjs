@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const defaultPlaywright = 'C:/Users/steve/projects/aylith-labs/dashcam/node_modules/playwright/index.mjs';
+const defaultPlaywright = 'C:/Users/user/projects/aylith-labs/dashcam/node_modules/playwright/index.mjs';
 const defaultSlot = join(tmpdir(), 'aylith-first-use-browser.lock');
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const delay = (ms) => new Promise((done) => setTimeout(done, ms));
